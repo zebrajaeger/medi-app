@@ -63,13 +63,17 @@
 
 - [ ] 8.1 Create production Dockerfiles and Docker Compose configuration.
 - [ ] 8.2 Add environment variable documentation for secrets, database URL, public URL, and notification configuration.
-- [ ] 8.3 Add backup and restore documentation using PostgreSQL standard tooling.
-- [ ] 8.4 Verify production build and container startup locally.
-- [ ] 8.5 Verify backup and restore against a test database, then commit deployment operations.
+- [ ] 8.3 Add optional server-side LLM provider configuration documentation for OpenAI-compatible API base URL, API key, text model, vision model, timeout, and enabled status.
+- [ ] 8.4 Add backup and restore documentation using PostgreSQL standard tooling.
+- [ ] 8.5 Verify production build and container startup locally.
+- [ ] 8.6 Verify backup and restore against a test database, then commit deployment operations.
 
 ## 9. Advanced Insight Follow-up Changes
 
 - [ ] 9.1 Create a dedicated OpenSpec change for OCR-assisted reading capture before implementation.
 - [ ] 9.2 Create a dedicated OpenSpec change for automatic pattern detection before implementation.
-- [ ] 9.3 Define privacy, UX confirmation, and medical-disclaimer requirements for both follow-up changes.
-- [ ] 9.4 Keep the MVP codebase ready for these extensions without implementing them prematurely.
+- [ ] 9.3 Define an OpenAI-compatible LLM provider abstraction before implementing OCR or LLM-assisted explanations.
+- [ ] 9.4 Define privacy, UX confirmation, provider disablement, and medical-disclaimer requirements for both follow-up changes.
+- [ ] 9.5 Ensure OCR uses LLM output only as user-confirmed candidate values.
+- [ ] 9.6 Ensure pattern detection uses deterministic/statistical calculations first and LLMs only for optional explanation.
+- [ ] 9.7 Keep the MVP codebase ready for these extensions without implementing them prematurely.

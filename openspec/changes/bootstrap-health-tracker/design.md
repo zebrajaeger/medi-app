@@ -97,12 +97,48 @@ OCR SHOULD be added later as an assisted capture flow: upload or take a photo, e
 
 Automatic pattern detection SHOULD start with transparent, explainable summaries such as "readings within N hours after caffeine averaged X higher than baseline" before any opaque model is introduced.
 
+### Use an OpenAI-compatible LLM provider only behind the backend
+
+LLM integration SHOULD be implemented through a backend-owned provider abstraction that can call an OpenAI-compatible API. Configuration should include:
+
+- provider enabled/disabled flag
+- API base URL
+- API key
+- text model name
+- vision-capable model name
+- request timeout and retry limits
+- optional maximum image size before upload
+
+The browser/PWA MUST NOT receive the LLM API key. All LLM calls should go through backend endpoints that validate the authenticated user, limit input size, and persist only the confirmed result or an audit summary that is useful for troubleshooting.
+
+Alternatives considered:
+
+- **Direct browser-to-LLM calls**: simpler for prototypes, but exposes secrets and makes rate limiting harder.
+- **Provider-specific SDK only**: convenient initially, but less flexible than an OpenAI-compatible adapter for self-hosted or alternative providers.
+
+Rationale: An OpenAI-compatible adapter keeps the door open for hosted APIs and local-compatible gateways while preserving one internal contract.
+
+### Use LLMs for OCR assistance, not automatic truth
+
+For blood pressure device photos, an LLM with vision capability can be useful because real photos may be dark, angled, reflective, partially cropped, or visually noisy. The OCR workflow SHOULD ask the model for structured candidate values, confidence, and ambiguity notes, then require user confirmation before any reading is saved.
+
+The system SHOULD keep image handling privacy-conscious: avoid storing original photos by default unless the user explicitly enables diagnostic retention, and never treat extracted values as final without confirmation.
+
+### Use statistics first and LLMs second for pattern discovery
+
+Automatic pattern detection SHOULD be driven primarily by deterministic/statistical analysis over structured data: time-window comparisons, before/after event windows, baseline comparisons, sample counts, outlier handling, and visible assumptions. An LLM MAY be used after that to summarize findings in plain language, suggest follow-up questions, or help explain limitations.
+
+The LLM SHOULD NOT be the sole mechanism that decides whether a medication, caffeine, posture, work context, or other event is related to blood pressure changes. This avoids unverifiable conclusions and makes findings reproducible.
+
 ## Risks / Trade-offs
 
 - **PWA notification behavior differs across mobile browsers** -> Mitigation: implement capability detection, Web Push subscriptions, and visible reminder status in settings.
 - **Offline sync can create duplicate records** -> Mitigation: client-generated UUIDs and idempotent API operations.
 - **Flexible JSONB payloads can become messy** -> Mitigation: validate each event type with versioned schemas and keep core fields relational.
 - **Correlation can be mistaken for medical advice** -> Mitigation: label analytics as personal observations, avoid treatment recommendations, and expose the time windows used.
+- **LLM output can be wrong or overconfident** -> Mitigation: require confirmation for OCR values, use deterministic analysis for pattern candidates, and display limitations with sample sizes.
+- **LLM API keys can leak if handled in the frontend** -> Mitigation: keep provider configuration server-side and expose only capability/status information to the PWA.
+- **Health data may be sent to an external model provider** -> Mitigation: make LLM features explicitly configurable, document the privacy implication, and allow the application to run without LLM features.
 - **Docker backups can be forgotten** -> Mitigation: include documented `pg_dump` backup and restore commands plus a backup task in the deployment plan.
 - **Scope can grow quickly** -> Mitigation: deliver in small OpenSpec-backed changes and keep OCR/pattern detection out of the initial MVP.
 
@@ -124,3 +160,4 @@ Rollback for early deployment should use database migration rollback where avail
 - Exact medication names, dose options, caffeine options, and event types will be defined when configurable catalogs are implemented.
 - The final server domain and reverse proxy setup are not yet known.
 - The exact reminder policy needs a product decision: number per day, allowed weekdays, quiet hours, and whether missed reminders should be skipped or rescheduled.
+- The concrete LLM provider, default model names, retention policy for uploaded photos, and whether local model providers should be preferred are not yet known.

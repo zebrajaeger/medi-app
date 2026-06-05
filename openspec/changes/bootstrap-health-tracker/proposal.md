@@ -9,10 +9,12 @@ Blood pressure and pulse readings are most useful when they can be compared with
 - Introduce manual blood pressure and pulse entry with contextual properties such as rest, work, standing, sitting, notes, and measurement source.
 - Introduce a flexible event model for medication intake, caffeine intake, and future event types without requiring a schema change for every new category.
 - Introduce configurable catalogs for medications, doses, caffeine types, and event types.
+- Introduce reproducible sample data for development and verification without mixing it into production data by accident.
 - Introduce time-based views and analysis periods for day, week, month, and all-time evaluation.
 - Introduce an offline-capable smartphone workflow for capturing entries when the server is temporarily unreachable.
 - Introduce configurable reminders that can notify at random times within user-defined windows.
 - Define later extension points for OCR-assisted blood pressure capture and automatic pattern/correlation detection.
+- Maintain a project README that documents setup, configuration, verification, deployment, backup, and current OpenSpec workflow.
 - Define quality gates so each implementation step preserves previously completed behavior before committing.
 
 ## Capabilities

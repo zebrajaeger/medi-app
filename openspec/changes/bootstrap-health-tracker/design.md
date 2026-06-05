@@ -61,6 +61,23 @@ Alternatives considered:
 - **Drizzle**: very good TypeScript-first SQL mapping, but Prisma is approachable and has mature migration ergonomics.
 - **Handwritten SQL only**: maximally explicit, but slower to develop and easier to drift without discipline.
 
+### Separate required seed data from sample data
+
+Database seeding SHOULD distinguish between required operational seed data and optional sample data:
+
+- required seed data: initial single user when configured, default catalogs, and any system-level lookup values
+- sample data: realistic blood pressure readings, medication events, caffeine events, contexts, and edge cases for development and manual verification
+
+Sample data MUST be opt-in through a documented command or environment flag and MUST NOT be loaded automatically in production deployments. Sample timestamps should be generated relative to the current date or through a fixed test fixture mode so analytics can be verified consistently.
+
+Rationale: Required seeds make the app usable after setup, while sample data makes charts, analytics, filters, and sync behavior testable before real personal data exists.
+
+### Keep README as maintained project entry point
+
+The repository SHOULD include a root `README.md` that is updated whenever setup, configuration, verification, deployment, backup, or OpenSpec workflow changes. The README should point to the active OpenSpec change during planning and later describe the implemented commands once code exists.
+
+Rationale: OpenSpec captures intent and requirements, while the README gives a practical entry point for running, testing, configuring, and operating the project.
+
 ### Model health records as readings and events
 
 The initial model SHOULD separate measured readings from surrounding events:

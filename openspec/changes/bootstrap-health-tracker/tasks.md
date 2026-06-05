@@ -5,15 +5,17 @@
 - [ ] 1.3 Create the Fastify API skeleton with health check routing and structured error handling.
 - [ ] 1.4 Create the React/Vite PWA skeleton with basic routing and application shell.
 - [ ] 1.5 Add Docker Compose for API, web, and PostgreSQL development services.
-- [ ] 1.6 Verify build, lint, typecheck, tests, and local Docker startup, then commit the foundation.
+- [ ] 1.6 Create and maintain the root README with project purpose, setup, verification, Docker, backup, and OpenSpec workflow sections.
+- [ ] 1.7 Verify build, lint, typecheck, tests, local Docker startup, and README accuracy, then commit the foundation.
 
 ## 2. Database and Persistence
 
 - [ ] 2.1 Add Prisma with PostgreSQL connection configuration and migration workflow.
 - [ ] 2.2 Create initial schema for users, sessions if needed, blood pressure readings, events, catalogs, and sync metadata.
-- [ ] 2.3 Add database seed support for the initial single user and default catalog entries.
-- [ ] 2.4 Add repository/service layer tests for creating and querying readings, events, and catalogs.
-- [ ] 2.5 Verify migrations and tests from a clean database, then commit persistence.
+- [ ] 2.3 Add required database seed support for the initial single user and default catalog entries.
+- [ ] 2.4 Add opt-in sample data seed support for realistic readings, medication events, caffeine events, contexts, and analytics edge cases.
+- [ ] 2.5 Add repository/service layer tests for creating and querying readings, events, catalogs, and sample data.
+- [ ] 2.6 Verify migrations, required seeds, optional sample seeds, and tests from a clean database, then commit persistence.
 
 ## 3. Authentication
 

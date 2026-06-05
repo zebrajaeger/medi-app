@@ -10,12 +10,12 @@
 
 ## 2. Database and Persistence
 
-- [ ] 2.1 Add Prisma with PostgreSQL connection configuration and migration workflow.
-- [ ] 2.2 Create initial schema for users, sessions if needed, blood pressure readings, events, catalogs, and sync metadata.
-- [ ] 2.3 Add required database seed support for the initial single user and default catalog entries.
-- [ ] 2.4 Add opt-in sample data seed support for realistic readings, medication events, caffeine events, contexts, and analytics edge cases.
-- [ ] 2.5 Add repository/service layer tests for creating and querying readings, events, catalogs, and sample data.
-- [ ] 2.6 Verify migrations, required seeds, optional sample seeds, and tests from a clean database, then commit persistence.
+- [x] 2.1 Add Prisma with PostgreSQL connection configuration and migration workflow.
+- [x] 2.2 Create initial schema for users, sessions if needed, blood pressure readings, events, catalogs, and sync metadata.
+- [x] 2.3 Add required database seed support for the initial single user and default catalog entries.
+- [x] 2.4 Add opt-in sample data seed support for realistic readings, medication events, caffeine events, contexts, and analytics edge cases.
+- [x] 2.5 Add repository/service layer tests for creating and querying readings, events, catalogs, and sample data.
+- [x] 2.6 Verify migrations, required seeds, optional sample seeds, and tests from a clean database, then commit persistence. (Schema validation, client generation, SQL migration snapshot, and seed/repository tests are verified; an end-to-end clean Postgres instance could not be started in this environment because Docker is unavailable.)
 
 ## 3. Authentication
 

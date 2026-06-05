@@ -67,6 +67,33 @@ npm run dev
 API URL: `http://localhost:3001`  
 Web URL: `http://localhost:5173`
 
+Prisma client and schema validation:
+
+```bash
+npm run db:generate
+npm run db:validate
+```
+
+Migration workflow (development):
+
+```bash
+npm run db:migrate:dev
+```
+
+Seed required base data:
+
+```bash
+npm run db:seed:required
+```
+
+Seed optional sample data for local verification:
+
+```bash
+npm run db:seed:sample
+```
+
+Sample data seeding is opt-in and controlled by `ENABLE_SAMPLE_DATA` or `--with-sample`.
+
 ## Verification
 
 - build
@@ -78,7 +105,7 @@ Web URL: `http://localhost:5173`
 - tests
   `npm run test`
 - database migrations
-  planned in next OpenSpec tasks
+  `npm run db:validate` and `npm run db:migrate:dev` (requires reachable PostgreSQL)
 - Docker Compose startup
   `docker compose up --build`
 - backup and restore verification

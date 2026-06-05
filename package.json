@@ -13,6 +13,13 @@
     "lint": "npm run --workspaces --if-present lint",
     "typecheck": "npm run --workspaces --if-present typecheck",
     "test": "npm run --workspaces --if-present test",
+    "db:generate": "npm run -w @medi-app/api prisma:generate",
+    "db:validate": "npm run -w @medi-app/api prisma:validate",
+    "db:migrate:dev": "npm run -w @medi-app/api prisma:migrate:dev",
+    "db:migrate:deploy": "npm run -w @medi-app/api prisma:migrate:deploy",
+    "db:migrate:diff": "npm run -w @medi-app/api prisma:migrate:diff",
+    "db:seed:required": "npm run -w @medi-app/api db:seed",
+    "db:seed:sample": "npm run -w @medi-app/api db:seed:sample",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -29,4 +36,3 @@
     "node": ">=20.0.0"
   }
 }
-

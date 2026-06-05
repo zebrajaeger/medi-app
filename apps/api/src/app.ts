@@ -1,5 +1,6 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
+import { Prisma } from "@prisma/client";
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
@@ -461,6 +462,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
 
   app.setErrorHandler((error, request, reply) => {
+    if (isDatabaseUnavailableError(error)) {
+      reply.status(503).send({
+        message: "Datenbank nicht erreichbar. Bitte PostgreSQL starten und erneut versuchen.",
+      });
+      return;
+    }
+
     request.log.error({ err: error }, "Unhandled API error");
     reply.status(500).send({
       message: "Internal Server Error",
@@ -469,4 +477,21 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   return app;
+}
+
+function isDatabaseUnavailableError(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    return true;
+  }
+
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return error.code === "P1001" || error.code === "P1002";
+  }
+
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  return message.toLowerCase().includes("can't reach database server");
 }

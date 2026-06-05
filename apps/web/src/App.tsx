@@ -56,6 +56,18 @@ async function fetchCurrentUser(): Promise<AuthUser | null> {
   return payload.user ?? null;
 }
 
+async function readApiErrorMessage(response: Response): Promise<string | null> {
+  try {
+    const payload = (await response.json()) as { message?: unknown };
+    if (typeof payload.message === "string" && payload.message.trim().length > 0) {
+      return payload.message;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function metadataToJsonText(metadata: Record<string, unknown> | null): string {
   if (!metadata) {
     return "";
@@ -358,7 +370,8 @@ function App(): JSX.Element {
       });
 
       if (!response.ok) {
-        setError("Login fehlgeschlagen. Bitte Zugangsdaten pruefen.");
+        const apiMessage = await readApiErrorMessage(response);
+        setError(apiMessage ?? "Login fehlgeschlagen. Bitte Zugangsdaten pruefen.");
         return;
       }
 
@@ -366,6 +379,8 @@ function App(): JSX.Element {
       setUser(payload.user);
       setPassword("");
       await loadHealthData();
+    } catch {
+      setError("API nicht erreichbar. Bitte pruefe, ob der Backend-Service laeuft.");
     } finally {
       setSubmitting(false);
     }

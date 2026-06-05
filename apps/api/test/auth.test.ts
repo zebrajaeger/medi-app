@@ -192,4 +192,43 @@ describe("Authentication routes", () => {
 
     await app.close();
   });
+
+  it("returns a clear message when the database is unavailable", async () => {
+    const failingRepository: AuthRepository = {
+      async findUserByUsername() {
+        throw new Error("Can't reach database server at `localhost:5432`");
+      },
+      async createSession() {
+        throw new Error("not used");
+      },
+      async findSessionByToken() {
+        throw new Error("not used");
+      },
+      async deleteSessionByToken() {
+        throw new Error("not used");
+      },
+    };
+
+    const app = buildApp({
+      logger: false,
+      authService: new AuthService(failingRepository),
+      healthRecordService: healthServiceStub,
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        username: "owner",
+        password: "change-me",
+      },
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({
+      message: "Datenbank nicht erreichbar. Bitte PostgreSQL starten und erneut versuchen.",
+    });
+
+    await app.close();
+  });
 });

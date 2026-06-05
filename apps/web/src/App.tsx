@@ -6,6 +6,8 @@ type AuthUser = {
 };
 
 type CatalogType = "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+type PageKey = "capture" | "analytics" | "settings";
+type CaptureView = "overview" | "reading" | "medication" | "caffeine";
 
 type CatalogItem = {
   id: string;
@@ -110,10 +112,7 @@ function getMedicationDoseOptions(metadata: Record<string, unknown> | null): Med
       if (typeof unit !== "string" || unit.trim().length === 0) {
         return null;
       }
-      return {
-        value,
-        unit: unit.trim(),
-      };
+      return { value, unit: unit.trim() };
     })
     .filter((item): item is MedicationDoseOption => item !== null);
 }
@@ -127,6 +126,7 @@ function getCaffeineDefaults(
   if (!metadata || typeof metadata !== "object") {
     return null;
   }
+
   const amount = (metadata as { defaultAmount?: unknown }).defaultAmount;
   const unit = (metadata as { unit?: unknown }).unit;
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
@@ -135,10 +135,15 @@ function getCaffeineDefaults(
   if (typeof unit !== "string" || unit.trim().length === 0) {
     return null;
   }
-  return {
-    amount,
-    unit: unit.trim(),
-  };
+  return { amount, unit: unit.trim() };
+}
+
+function average(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return total / values.length;
 }
 
 function App(): JSX.Element {
@@ -148,6 +153,9 @@ function App(): JSX.Element {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState<PageKey>("capture");
+  const [captureView, setCaptureView] = useState<CaptureView>("overview");
   const [readings, setReadings] = useState<ReadingItem[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
@@ -212,12 +220,37 @@ function App(): JSX.Element {
     }
     return eventTypes[0]?.key ?? "caffeine-intake";
   }, [eventTypes]);
-
   const filteredCatalogItems = useMemo(() => {
     return catalogItems
       .filter((item) => item.type === catalogTypeFilter)
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [catalogItems, catalogTypeFilter]);
+
+  const readingStats = useMemo(() => {
+    if (readings.length === 0) {
+      return null;
+    }
+
+    const systolicValues = readings.map((item) => item.systolic);
+    const diastolicValues = readings.map((item) => item.diastolic);
+    const pulseValues = readings.map((item) => item.pulse);
+
+    return {
+      count: readings.length,
+      avgSystolic: average(systolicValues),
+      avgDiastolic: average(diastolicValues),
+      avgPulse: average(pulseValues),
+      maxSystolic: Math.max(...systolicValues),
+      minSystolic: Math.min(...systolicValues),
+    };
+  }, [readings]);
+
+  const analyticsHighlights = useMemo(() => {
+    const caffeineEvents = events.filter((item) => item.type === "caffeine-intake").length;
+    const medicationEvents = events.filter((item) => item.type === "medication-intake").length;
+    const highReadings = readings.filter((item) => item.systolic >= 140 || item.diastolic >= 90).length;
+    return { caffeineEvents, medicationEvents, highReadings };
+  }, [events, readings]);
 
   const statusText = useMemo(() => {
     if (loading) {
@@ -297,7 +330,6 @@ function App(): JSX.Element {
     if (!user) {
       return;
     }
-
     void loadHealthData();
   }, [user]);
 
@@ -351,6 +383,11 @@ function App(): JSX.Element {
     }
   }, [medicationDoseOptions, medicationDose, medicationUnit]);
 
+  function openPage(page: PageKey): void {
+    setCurrentPage(page);
+    setMenuOpen(false);
+  }
+
   async function handleLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setSubmitting(true);
@@ -363,10 +400,7 @@ function App(): JSX.Element {
         headers: {
           "content-type": "application/json",
         },
-        body: JSON.stringify({
-          username,
-          password,
-        }),
+        body: JSON.stringify({ username, password }),
       });
 
       if (!response.ok) {
@@ -377,6 +411,9 @@ function App(): JSX.Element {
 
       const payload = (await response.json()) as { user: AuthUser };
       setUser(payload.user);
+      setCurrentPage("capture");
+      setCaptureView("overview");
+      setMenuOpen(false);
       setPassword("");
       await loadHealthData();
     } catch {
@@ -398,6 +435,9 @@ function App(): JSX.Element {
       setReadings([]);
       setEvents([]);
       setCatalogItems([]);
+      setCurrentPage("capture");
+      setCaptureView("overview");
+      setMenuOpen(false);
     } finally {
       setSubmitting(false);
     }
@@ -431,6 +471,7 @@ function App(): JSX.Element {
       }
 
       setReadingNotes("");
+      setCaptureView("overview");
       await loadHealthData();
     } finally {
       setSubmitting(false);
@@ -465,6 +506,7 @@ function App(): JSX.Element {
         return;
       }
 
+      setCaptureView("overview");
       await loadHealthData();
     } finally {
       setSubmitting(false);
@@ -499,6 +541,7 @@ function App(): JSX.Element {
         return;
       }
 
+      setCaptureView("overview");
       await loadHealthData();
     } finally {
       setSubmitting(false);
@@ -626,14 +669,493 @@ function App(): JSX.Element {
     }
   }
 
+  function renderCaptureContent(): JSX.Element {
+    if (captureView === "reading") {
+      return (
+        <section className="page-panel">
+          <div className="panel-head">
+            <h3>Blutdruck erfassen</h3>
+            <button type="button" className="inline-link-button" onClick={() => setCaptureView("overview")}>
+              Zur Uebersicht
+            </button>
+          </div>
+          <form className="auth-form" onSubmit={(event) => void handleCreateReading(event)}>
+            <label>
+              Systolisch
+              <input
+                inputMode="numeric"
+                value={readingSystolic}
+                onChange={(value) => {
+                  setReadingSystolic(value.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Diastolisch
+              <input
+                inputMode="numeric"
+                value={readingDiastolic}
+                onChange={(value) => {
+                  setReadingDiastolic(value.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Puls
+              <input
+                inputMode="numeric"
+                value={readingPulse}
+                onChange={(value) => {
+                  setReadingPulse(value.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Zeitpunkt
+              <input
+                type="datetime-local"
+                value={readingMeasuredAt}
+                onChange={(value) => {
+                  setReadingMeasuredAt(value.target.value);
+                }}
+              />
+            </label>
+            <fieldset className="context-fieldset">
+              <legend>Kontexte</legend>
+              {contextOptions.map((option) => (
+                <label className="checkbox-row" key={option.id}>
+                  <input
+                    type="checkbox"
+                    checked={readingContextKeys.includes(option.key)}
+                    onChange={(event) => {
+                      setReadingContextKeys((current) => {
+                        if (event.target.checked) {
+                          return current.includes(option.key) ? current : [...current, option.key];
+                        }
+                        return current.filter((entry) => entry !== option.key);
+                      });
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+              {!contextOptions.length ? <p className="muted-text">Keine Kontexte aktiv.</p> : null}
+            </fieldset>
+            <label>
+              Notiz
+              <input
+                value={readingNotes}
+                onChange={(value) => {
+                  setReadingNotes(value.target.value);
+                }}
+              />
+            </label>
+            <button type="submit" disabled={submitting}>
+              Messwert speichern
+            </button>
+          </form>
+        </section>
+      );
+    }
+
+    if (captureView === "medication") {
+      return (
+        <section className="page-panel">
+          <div className="panel-head">
+            <h3>Medikament erfassen</h3>
+            <button type="button" className="inline-link-button" onClick={() => setCaptureView("overview")}>
+              Zur Uebersicht
+            </button>
+          </div>
+          <form className="auth-form" onSubmit={(event) => void handleCreateMedicationEvent(event)}>
+            <label>
+              Medikament
+              <select
+                value={medicationKey}
+                onChange={(event) => {
+                  const nextKey = event.target.value;
+                  setMedicationKey(nextKey);
+                  const selected = medications.find((item) => item.key === nextKey);
+                  const doses = getMedicationDoseOptions(selected?.metadata ?? null);
+                  if (doses.length > 0) {
+                    setMedicationDose(doses[0]!.value.toString());
+                    setMedicationUnit(doses[0]!.unit);
+                  }
+                }}
+              >
+                {medications.map((item) => (
+                  <option key={item.id} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {medicationDoseOptions.length > 0 ? (
+              <label>
+                Dosis
+                <select
+                  value={`${medicationDose}|${medicationUnit}`}
+                  onChange={(event) => {
+                    const [dose, unit] = event.target.value.split("|");
+                    setMedicationDose(dose ?? "");
+                    setMedicationUnit(unit ?? "mg");
+                  }}
+                >
+                  {medicationDoseOptions.map((option) => (
+                    <option key={`${option.value}-${option.unit}`} value={`${option.value}|${option.unit}`}>
+                      {option.value} {option.unit}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <>
+                <label>
+                  Dosis
+                  <input
+                    inputMode="numeric"
+                    value={medicationDose}
+                    onChange={(event) => {
+                      setMedicationDose(event.target.value);
+                    }}
+                  />
+                </label>
+                <label>
+                  Einheit
+                  <input
+                    value={medicationUnit}
+                    onChange={(event) => {
+                      setMedicationUnit(event.target.value);
+                    }}
+                  />
+                </label>
+              </>
+            )}
+            <button type="submit" disabled={submitting || !medications.length}>
+              Medikament speichern
+            </button>
+          </form>
+        </section>
+      );
+    }
+
+    if (captureView === "caffeine") {
+      return (
+        <section className="page-panel">
+          <div className="panel-head">
+            <h3>Koffein erfassen</h3>
+            <button type="button" className="inline-link-button" onClick={() => setCaptureView("overview")}>
+              Zur Uebersicht
+            </button>
+          </div>
+          <form className="auth-form" onSubmit={(event) => void handleCreateCaffeineEvent(event)}>
+            <label>
+              Art
+              <select
+                value={caffeineKey}
+                onChange={(event) => {
+                  const nextKey = event.target.value;
+                  setCaffeineKey(nextKey);
+                  const selected = caffeineOptions.find((item) => item.key === nextKey);
+                  const defaults = getCaffeineDefaults(selected?.metadata ?? null);
+                  if (defaults) {
+                    setCaffeineAmount(defaults.amount.toString());
+                    setCaffeineUnit(defaults.unit);
+                  }
+                }}
+              >
+                {caffeineOptions.map((item) => (
+                  <option key={item.id} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Menge
+              <input
+                inputMode="numeric"
+                value={caffeineAmount}
+                onChange={(value) => {
+                  setCaffeineAmount(value.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Einheit
+              <input
+                value={caffeineUnit}
+                onChange={(event) => {
+                  setCaffeineUnit(event.target.value);
+                }}
+              />
+            </label>
+            <button type="submit" disabled={submitting || !caffeineOptions.length}>
+              Koffein speichern
+            </button>
+          </form>
+        </section>
+      );
+    }
+
+    return (
+      <section className="capture-overview">
+        <div className="action-tile-grid">
+          <button type="button" className="action-tile" onClick={() => setCaptureView("reading")}>
+            <strong>Blutdruck</strong>
+            <span>Systolisch, diastolisch, puls, kontext</span>
+          </button>
+          <button type="button" className="action-tile" onClick={() => setCaptureView("medication")}>
+            <strong>Medikament</strong>
+            <span>Typ und dosis aus katalog</span>
+          </button>
+          <button type="button" className="action-tile" onClick={() => setCaptureView("caffeine")}>
+            <strong>Koffein</strong>
+            <span>Espresso, tasse und menge erfassen</span>
+          </button>
+        </div>
+
+        <div className="simple-grid">
+          <section className="page-panel">
+            <h3>Letzte Messwerte</h3>
+            <ul className="data-list">
+              {readings.slice(0, 5).map((item) => (
+                <li key={item.id}>
+                  {new Date(item.measuredAt).toLocaleString()} - {item.systolic}/{item.diastolic} - P {item.pulse}
+                </li>
+              ))}
+              {!readings.length ? <li>Noch keine Messwerte.</li> : null}
+            </ul>
+          </section>
+          <section className="page-panel">
+            <h3>Letzte Ereignisse</h3>
+            <ul className="data-list">
+              {events.slice(0, 5).map((item) => (
+                <li key={item.id}>
+                  {new Date(item.occurredAt).toLocaleString()} - {item.type}
+                </li>
+              ))}
+              {!events.length ? <li>Noch keine Ereignisse.</li> : null}
+            </ul>
+          </section>
+        </div>
+      </section>
+    );
+  }
+
+  function renderAnalyticsPage(): JSX.Element {
+    return (
+      <section className="analytics-layout">
+        <div className="simple-grid">
+          <section className="page-panel">
+            <h3>Messwerte kompakt</h3>
+            {readingStats ? (
+              <dl className="stats-list">
+                <div>
+                  <dt>Messungen</dt>
+                  <dd>{readingStats.count}</dd>
+                </div>
+                <div>
+                  <dt>Durchschnitt</dt>
+                  <dd>
+                    {readingStats.avgSystolic.toFixed(1)}/{readingStats.avgDiastolic.toFixed(1)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Durchschnitt Puls</dt>
+                  <dd>{readingStats.avgPulse.toFixed(1)}</dd>
+                </div>
+                <div>
+                  <dt>Systolisch Min/Max</dt>
+                  <dd>
+                    {readingStats.minSystolic}/{readingStats.maxSystolic}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="muted-text">Noch keine Messwerte fuer Auswertungen vorhanden.</p>
+            )}
+          </section>
+
+          <section className="page-panel">
+            <h3>Ereignisse kompakt</h3>
+            <dl className="stats-list">
+              <div>
+                <dt>Medikament Events</dt>
+                <dd>{analyticsHighlights.medicationEvents}</dd>
+              </div>
+              <div>
+                <dt>Koffein Events</dt>
+                <dd>{analyticsHighlights.caffeineEvents}</dd>
+              </div>
+              <div>
+                <dt>Erhoehte Werte</dt>
+                <dd>{analyticsHighlights.highReadings}</dd>
+              </div>
+            </dl>
+            <p className="muted-text">
+              Diese Seite zeigt aktuell eine schnelle Uebersicht. Detaillierte Zeitraumfilter und Charts folgen im
+              naechsten Implementierungsschritt.
+            </p>
+          </section>
+        </div>
+      </section>
+    );
+  }
+
+  function renderSettingsPage(): JSX.Element {
+    return (
+      <section className="settings-layout">
+        <section className="page-panel">
+          <h3>Katalogtyp</h3>
+          <div className="catalog-type-row">
+            {CATALOG_TYPES.map((type) => (
+              <button
+                key={type}
+                type="button"
+                className={catalogTypeFilter === type ? "type-button active" : "type-button"}
+                onClick={() => {
+                  setCatalogTypeFilter(type);
+                }}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="page-panel">
+          <h3>Neuer Katalogeintrag</h3>
+          <form className="auth-form" onSubmit={(event) => void handleCreateCatalogItem(event)}>
+            <label>
+              Key
+              <input
+                value={newCatalogKey}
+                onChange={(event) => {
+                  setNewCatalogKey(event.target.value);
+                }}
+                placeholder="z. B. bisoprolol"
+              />
+            </label>
+            <label>
+              Label
+              <input
+                value={newCatalogLabel}
+                onChange={(event) => {
+                  setNewCatalogLabel(event.target.value);
+                }}
+                placeholder="z. B. Bisoprolol"
+              />
+            </label>
+            <label>
+              Metadaten (JSON)
+              <textarea
+                rows={3}
+                value={newCatalogMetadata}
+                onChange={(event) => {
+                  setNewCatalogMetadata(event.target.value);
+                }}
+                placeholder='{"doses":[{"value":2.5,"unit":"mg"}]}'
+              />
+            </label>
+            <button type="submit" disabled={submitting}>
+              Eintrag anlegen
+            </button>
+          </form>
+        </section>
+
+        <section className="page-panel">
+          <h3>Vorhandene Eintraege</h3>
+          <ul className="catalog-list">
+            {filteredCatalogItems.map((item) => (
+              <li key={item.id} className="catalog-item-row">
+                <div className="catalog-item-head">
+                  <strong>{item.key}</strong>
+                  <span className={item.isActive ? "status-active" : "status-inactive"}>
+                    {item.isActive ? "aktiv" : "inaktiv"}
+                  </span>
+                </div>
+                <label>
+                  Label
+                  <input
+                    value={getCatalogLabelDraft(item)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCatalogLabelDrafts((current) => ({
+                        ...current,
+                        [item.id]: value,
+                      }));
+                    }}
+                  />
+                </label>
+                <label>
+                  Metadaten (JSON)
+                  <textarea
+                    rows={3}
+                    value={getCatalogMetadataDraft(item)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCatalogMetadataDrafts((current) => ({
+                        ...current,
+                        [item.id]: value,
+                      }));
+                    }}
+                  />
+                </label>
+                <div className="catalog-item-actions">
+                  <button type="button" disabled={submitting} onClick={() => void handleSaveCatalogItem(item)}>
+                    Speichern
+                  </button>
+                  {item.isActive ? (
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      disabled={submitting}
+                      onClick={() => void handleDeactivateCatalogItem(item.id)}
+                    >
+                      Deaktivieren
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      disabled={submitting}
+                      onClick={() => void handleReactivateCatalogItem(item.id)}
+                    >
+                      Aktivieren
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+            {!filteredCatalogItems.length ? <li>Keine Eintraege vorhanden.</li> : null}
+          </ul>
+        </section>
+      </section>
+    );
+  }
+
   return (
     <main className="app-shell">
-      <header className="header-row">
-        <div>
+      <header className="top-bar">
+        <div className="brand-block">
           <p className="kicker">Medi App</p>
           <h1>Health Tracker Foundation</h1>
         </div>
-        <p className="status-badge">{statusText}</p>
+        <div className="top-actions">
+          <p className="status-badge">{statusText}</p>
+          {user ? (
+            <button
+              type="button"
+              className="menu-button"
+              onClick={() => {
+                setMenuOpen((current) => !current);
+              }}
+            >
+              Menue
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {!user ? (
@@ -669,366 +1191,81 @@ function App(): JSX.Element {
         </section>
       ) : (
         <>
-          <section className="entry-grid">
-            <article className="card">
-              <h2>Blutdruck erfassen</h2>
-              <form className="auth-form" onSubmit={(event) => void handleCreateReading(event)}>
-                <label>
-                  Systolisch
-                  <input
-                    inputMode="numeric"
-                    value={readingSystolic}
-                    onChange={(value) => {
-                      setReadingSystolic(value.target.value);
-                    }}
-                  />
-                </label>
-                <label>
-                  Diastolisch
-                  <input
-                    inputMode="numeric"
-                    value={readingDiastolic}
-                    onChange={(value) => {
-                      setReadingDiastolic(value.target.value);
-                    }}
-                  />
-                </label>
-                <label>
-                  Puls
-                  <input
-                    inputMode="numeric"
-                    value={readingPulse}
-                    onChange={(value) => {
-                      setReadingPulse(value.target.value);
-                    }}
-                  />
-                </label>
-                <label>
-                  Zeitpunkt
-                  <input
-                    type="datetime-local"
-                    value={readingMeasuredAt}
-                    onChange={(value) => {
-                      setReadingMeasuredAt(value.target.value);
-                    }}
-                  />
-                </label>
-                <fieldset className="context-fieldset">
-                  <legend>Kontexte</legend>
-                  {contextOptions.map((option) => (
-                    <label className="checkbox-row" key={option.id}>
-                      <input
-                        type="checkbox"
-                        checked={readingContextKeys.includes(option.key)}
-                        onChange={(event) => {
-                          setReadingContextKeys((current) => {
-                            if (event.target.checked) {
-                              return current.includes(option.key) ? current : [...current, option.key];
-                            }
-                            return current.filter((entry) => entry !== option.key);
-                          });
-                        }}
-                      />
-                      <span>{option.label}</span>
-                    </label>
-                  ))}
-                  {!contextOptions.length ? <p className="muted-text">Keine Kontexte aktiv.</p> : null}
-                </fieldset>
-                <label>
-                  Notiz
-                  <input
-                    value={readingNotes}
-                    onChange={(value) => {
-                      setReadingNotes(value.target.value);
-                    }}
-                  />
-                </label>
-                <button type="submit" disabled={submitting}>
-                  Messwert speichern
+          {menuOpen ? (
+            <>
+              <button
+                type="button"
+                className="menu-backdrop"
+                onClick={() => {
+                  setMenuOpen(false);
+                }}
+                aria-label="Menue schliessen"
+              />
+              <nav className="menu-panel">
+                <h2>Navigation</h2>
+                <button type="button" onClick={() => openPage("capture")}>
+                  Erfassung
                 </button>
-              </form>
-            </article>
-
-            <article className="card">
-              <h2>Medikament</h2>
-              <form className="auth-form" onSubmit={(event) => void handleCreateMedicationEvent(event)}>
-                <label>
-                  Medikament
-                  <select
-                    value={medicationKey}
-                    onChange={(event) => {
-                      const nextKey = event.target.value;
-                      setMedicationKey(nextKey);
-                      const selected = medications.find((item) => item.key === nextKey);
-                      const doses = getMedicationDoseOptions(selected?.metadata ?? null);
-                      if (doses.length > 0) {
-                        setMedicationDose(doses[0]!.value.toString());
-                        setMedicationUnit(doses[0]!.unit);
-                      }
-                    }}
-                  >
-                    {medications.map((item) => (
-                      <option key={item.id} value={item.key}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {medicationDoseOptions.length > 0 ? (
-                  <label>
-                    Dosis
-                    <select
-                      value={`${medicationDose}|${medicationUnit}`}
-                      onChange={(event) => {
-                        const [dose, unit] = event.target.value.split("|");
-                        setMedicationDose(dose ?? "");
-                        setMedicationUnit(unit ?? "mg");
-                      }}
-                    >
-                      {medicationDoseOptions.map((option) => (
-                        <option key={`${option.value}-${option.unit}`} value={`${option.value}|${option.unit}`}>
-                          {option.value} {option.unit}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <>
-                    <label>
-                      Dosis
-                      <input
-                        inputMode="numeric"
-                        value={medicationDose}
-                        onChange={(event) => {
-                          setMedicationDose(event.target.value);
-                        }}
-                      />
-                    </label>
-                    <label>
-                      Einheit
-                      <input
-                        value={medicationUnit}
-                        onChange={(event) => {
-                          setMedicationUnit(event.target.value);
-                        }}
-                      />
-                    </label>
-                  </>
-                )}
-                <button type="submit" disabled={submitting || !medications.length}>
-                  Medikament speichern
+                <button type="button" onClick={() => openPage("analytics")}>
+                  Auswertung
                 </button>
-              </form>
-            </article>
-
-            <article className="card">
-              <h2>Koffein</h2>
-              <form className="auth-form" onSubmit={(event) => void handleCreateCaffeineEvent(event)}>
-                <label>
-                  Art
-                  <select
-                    value={caffeineKey}
-                    onChange={(event) => {
-                      const nextKey = event.target.value;
-                      setCaffeineKey(nextKey);
-                      const selected = caffeineOptions.find((item) => item.key === nextKey);
-                      const defaults = getCaffeineDefaults(selected?.metadata ?? null);
-                      if (defaults) {
-                        setCaffeineAmount(defaults.amount.toString());
-                        setCaffeineUnit(defaults.unit);
-                      }
-                    }}
-                  >
-                    {caffeineOptions.map((item) => (
-                      <option key={item.id} value={item.key}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Menge
-                  <input
-                    inputMode="numeric"
-                    value={caffeineAmount}
-                    onChange={(value) => {
-                      setCaffeineAmount(value.target.value);
-                    }}
-                  />
-                </label>
-                <label>
-                  Einheit
-                  <input
-                    value={caffeineUnit}
-                    onChange={(event) => {
-                      setCaffeineUnit(event.target.value);
-                    }}
-                  />
-                </label>
-                <button type="submit" disabled={submitting || !caffeineOptions.length}>
-                  Koffein speichern
+                <button type="button" onClick={() => openPage("settings")}>
+                  Einstellungen
                 </button>
-              </form>
-            </article>
-          </section>
+                <button type="button" className="button-secondary" onClick={() => void handleLogout()}>
+                  Abmelden
+                </button>
+              </nav>
+            </>
+          ) : null}
 
-          <section className="card-grid">
-            <article className="card">
-              <h2>Letzte Messwerte</h2>
-              <ul className="data-list">
-                {readings.slice(0, 5).map((item) => (
-                  <li key={item.id}>
-                    {new Date(item.measuredAt).toLocaleString()} - {item.systolic}/{item.diastolic} - P {item.pulse}
-                  </li>
-                ))}
-                {!readings.length ? <li>Noch keine Messwerte.</li> : null}
-              </ul>
-            </article>
-            <article className="card">
-              <h2>Letzte Ereignisse</h2>
-              <ul className="data-list">
-                {events.slice(0, 5).map((item) => (
-                  <li key={item.id}>
-                    {new Date(item.occurredAt).toLocaleString()} - {item.type}
-                  </li>
-                ))}
-                {!events.length ? <li>Noch keine Ereignisse.</li> : null}
-              </ul>
-            </article>
-            <article className="card">
-              <h2>Auth Foundation</h2>
-              <p>Session-cookie login/logout plus geschuetzte API-Bereiche sind aktiv.</p>
-            </article>
-          </section>
-
-          <section className="card settings-card">
-            <h2>Kataloge verwalten</h2>
-            <div className="catalog-type-row">
-              {CATALOG_TYPES.map((type) => (
+          <section className="page-header">
+            <h2>
+              {currentPage === "capture"
+                ? "Erfassung"
+                : currentPage === "analytics"
+                  ? "Auswertung"
+                  : "Einstellungen"}
+            </h2>
+            {currentPage === "capture" ? (
+              <div className="capture-switch-row">
                 <button
-                  key={type}
                   type="button"
-                  className={catalogTypeFilter === type ? "type-button active" : "type-button"}
-                  onClick={() => {
-                    setCatalogTypeFilter(type);
-                  }}
+                  className={captureView === "overview" ? "tab-button active" : "tab-button"}
+                  onClick={() => setCaptureView("overview")}
                 >
-                  {type}
+                  Uebersicht
                 </button>
-              ))}
-            </div>
-
-            <form className="catalog-create-form" onSubmit={(event) => void handleCreateCatalogItem(event)}>
-              <h3>Neuer Eintrag</h3>
-              <label>
-                Key
-                <input
-                  value={newCatalogKey}
-                  onChange={(event) => {
-                    setNewCatalogKey(event.target.value);
-                  }}
-                  placeholder="z. B. bisoprolol"
-                />
-              </label>
-              <label>
-                Label
-                <input
-                  value={newCatalogLabel}
-                  onChange={(event) => {
-                    setNewCatalogLabel(event.target.value);
-                  }}
-                  placeholder="z. B. Bisoprolol"
-                />
-              </label>
-              <label>
-                Metadaten (JSON)
-                <textarea
-                  rows={3}
-                  value={newCatalogMetadata}
-                  onChange={(event) => {
-                    setNewCatalogMetadata(event.target.value);
-                  }}
-                  placeholder='{"doses":[{"value":2.5,"unit":"mg"}]}'
-                />
-              </label>
-              <button type="submit" disabled={submitting}>
-                Eintrag anlegen
-              </button>
-            </form>
-
-            <ul className="catalog-list">
-              {filteredCatalogItems.map((item) => (
-                <li key={item.id}>
-                  <div className="catalog-item-head">
-                    <strong>{item.key}</strong>
-                    <span className={item.isActive ? "status-active" : "status-inactive"}>
-                      {item.isActive ? "aktiv" : "inaktiv"}
-                    </span>
-                  </div>
-                  <label>
-                    Label
-                    <input
-                      value={getCatalogLabelDraft(item)}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setCatalogLabelDrafts((current) => ({
-                          ...current,
-                          [item.id]: value,
-                        }));
-                      }}
-                    />
-                  </label>
-                  <label>
-                    Metadaten (JSON)
-                    <textarea
-                      rows={3}
-                      value={getCatalogMetadataDraft(item)}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setCatalogMetadataDrafts((current) => ({
-                          ...current,
-                          [item.id]: value,
-                        }));
-                      }}
-                    />
-                  </label>
-                  <div className="catalog-item-actions">
-                    <button type="button" disabled={submitting} onClick={() => void handleSaveCatalogItem(item)}>
-                      Speichern
-                    </button>
-                    {item.isActive ? (
-                      <button
-                        type="button"
-                        className="button-secondary"
-                        disabled={submitting}
-                        onClick={() => void handleDeactivateCatalogItem(item.id)}
-                      >
-                        Deaktivieren
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="button-secondary"
-                        disabled={submitting}
-                        onClick={() => void handleReactivateCatalogItem(item.id)}
-                      >
-                        Aktivieren
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-              {!filteredCatalogItems.length ? <li>Keine Eintraege vorhanden.</li> : null}
-            </ul>
+                <button
+                  type="button"
+                  className={captureView === "reading" ? "tab-button active" : "tab-button"}
+                  onClick={() => setCaptureView("reading")}
+                >
+                  Blutdruck
+                </button>
+                <button
+                  type="button"
+                  className={captureView === "medication" ? "tab-button active" : "tab-button"}
+                  onClick={() => setCaptureView("medication")}
+                >
+                  Medikament
+                </button>
+                <button
+                  type="button"
+                  className={captureView === "caffeine" ? "tab-button active" : "tab-button"}
+                  onClick={() => setCaptureView("caffeine")}
+                >
+                  Koffein
+                </button>
+              </div>
+            ) : null}
           </section>
+
+          {currentPage === "capture" ? renderCaptureContent() : null}
+          {currentPage === "analytics" ? renderAnalyticsPage() : null}
+          {currentPage === "settings" ? renderSettingsPage() : null}
 
           {error ? <p className="error-text global-error">{error}</p> : null}
-
-          <div className="action-row">
-            <button type="button" onClick={() => void handleLogout()} disabled={submitting}>
-              Abmelden
-            </button>
-          </div>
         </>
       )}
     </main>

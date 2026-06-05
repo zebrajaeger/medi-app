@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../src/services/passwordService.js";
 import { seedRequiredData, seedSampleData } from "../src/services/seedService.js";
 
 function isSampleEnabled(argv: string[]): boolean {
@@ -13,11 +14,17 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient();
   const sampleEnabled = isSampleEnabled(process.argv.slice(2));
   const seedUsername = process.env.SEED_USERNAME ?? "owner";
-  const seedPasswordHash = process.env.SEED_PASSWORD_HASH ?? "CHANGE_ME_HASH";
+  const seedPassword = process.env.SEED_PASSWORD;
+  let seedPasswordHash = process.env.SEED_PASSWORD_HASH;
 
-  if (seedPasswordHash === "CHANGE_ME_HASH") {
+  if (seedPassword) {
+    seedPasswordHash = await hashPassword(seedPassword);
+  }
+
+  if (!seedPasswordHash) {
+    seedPasswordHash = await hashPassword("change-me");
     console.warn(
-      "[seed] Hinweis: SEED_PASSWORD_HASH ist noch auf dem Platzhalterwert. Vor Produktion ersetzen.",
+      "[seed] Hinweis: Kein Seed-Passwort gesetzt. Temporaerer Hash fuer Passwort 'change-me' wird verwendet.",
     );
   }
 
@@ -41,4 +48,3 @@ async function main(): Promise<void> {
 }
 
 void main();
-

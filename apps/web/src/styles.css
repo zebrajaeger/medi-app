@@ -20,6 +20,15 @@ body {
   padding: 2rem 1rem 3rem;
 }
 
+.header-row {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
 .kicker {
   margin: 0;
   text-transform: uppercase;
@@ -29,11 +38,77 @@ body {
 }
 
 h1 {
-  margin: 0.25rem 0 1.5rem;
+  margin: 0.25rem 0 0;
   font-size: clamp(1.8rem, 3vw, 2.4rem);
 }
 
+.status-badge {
+  margin: 0;
+  border: 1px solid #9dbdb9;
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 0.4rem 0.65rem;
+  font-size: 0.9rem;
+  color: #234343;
+}
+
+.auth-panel {
+  background: #ffffff;
+  border: 1px solid #c6dbd8;
+  border-radius: 8px;
+  padding: 1rem;
+  max-width: 420px;
+}
+
+.auth-panel h2 {
+  margin: 0 0 0.8rem;
+  font-size: 1.2rem;
+}
+
+.auth-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: #1f3d3d;
+}
+
+.auth-form input {
+  border: 1px solid #b4cdca;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+}
+
+.auth-form button,
+.action-row button {
+  border: 1px solid #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.auth-form button:disabled,
+.action-row button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.error-text {
+  margin: 0;
+  color: #a63030;
+  font-size: 0.9rem;
+}
+
 .card-grid {
+  margin-top: 0.5rem;
   display: grid;
   gap: 1rem;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -57,3 +132,6 @@ h1 {
   color: #2d4a4a;
 }
 
+.action-row {
+  margin-top: 1rem;
+}

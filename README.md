@@ -93,6 +93,25 @@ npm run db:seed:sample
 ```
 
 Sample data seeding is opt-in and controlled by `ENABLE_SAMPLE_DATA` or `--with-sample`.
+Setze fuer den Seed entweder `SEED_PASSWORD` (Klartext, wird gehasht) oder `SEED_PASSWORD_HASH`.
+
+## Authentication
+
+API-Auth basiert auf Username/Password und einer HTTP-only Session-Cookie (`medi_session`).
+
+Relevante Endpunkte:
+
+- `POST /auth/login`
+- `POST /auth/logout`
+- `GET /auth/me`
+
+Geschuetzte API-Bereiche (bereits abgesichert):
+
+- `/api/health/*`
+- `/api/catalog/*`
+- `/api/sync/*`
+- `/api/analytics/*`
+- `/api/export`
 
 ## Verification
 

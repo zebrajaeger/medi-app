@@ -3,7 +3,7 @@ import { buildApp } from "../src/app.js";
 
 describe("GET /health", () => {
   it("returns service health payload", async () => {
-    const app = buildApp(false);
+    const app = buildApp({ logger: false });
 
     const response = await app.inject({
       method: "GET",
@@ -19,4 +19,3 @@ describe("GET /health", () => {
     await app.close();
   });
 });
-

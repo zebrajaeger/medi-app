@@ -19,11 +19,11 @@
 
 ## 3. Authentication
 
-- [ ] 3.1 Implement username/password login with hashed password storage.
-- [ ] 3.2 Implement authenticated session handling with HTTP-only cookies.
-- [ ] 3.3 Protect all health data, catalog, sync, analytics, and export API routes.
-- [ ] 3.4 Add frontend login, logout, and authenticated route handling.
-- [ ] 3.5 Add tests for valid login, invalid login, logout, and protected API rejection, then commit authentication.
+- [x] 3.1 Implement username/password login with hashed password storage.
+- [x] 3.2 Implement authenticated session handling with HTTP-only cookies.
+- [x] 3.3 Protect all health data, catalog, sync, analytics, and export API routes.
+- [x] 3.4 Add frontend login, logout, and authenticated route handling.
+- [x] 3.5 Add tests for valid login, invalid login, logout, and protected API rejection, then commit authentication.
 
 ## 4. Manual Health Data Capture
 

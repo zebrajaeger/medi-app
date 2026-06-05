@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import type {
+  AuthRepository,
+  AuthSessionRecord,
+  AuthUserRecord,
+} from "../src/repositories/authRepository.js";
+import { buildApp } from "../src/app.js";
+import { AuthService } from "../src/services/authService.js";
+import { hashPassword } from "../src/services/passwordService.js";
+
+function createInMemoryAuthRepository(initialUser: AuthUserRecord): AuthRepository {
+  const users = new Map<string, AuthUserRecord>([[initialUser.username, initialUser]]);
+  const sessions = new Map<string, AuthSessionRecord>();
+
+  return {
+    async findUserByUsername(username) {
+      return users.get(username) ?? null;
+    },
+    async createSession(input) {
+      const user = Array.from(users.values()).find((candidate) => candidate.id === input.userId);
+      if (!user) {
+        throw new Error("Unknown user");
+      }
+
+      const created: AuthSessionRecord = {
+        id: `session-${sessions.size + 1}`,
+        token: input.token,
+        userId: input.userId,
+        expiresAt: input.expiresAt,
+        user: {
+          id: user.id,
+          username: user.username,
+        },
+      };
+
+      sessions.set(input.token, created);
+      return created;
+    },
+    async findSessionByToken(token) {
+      return sessions.get(token) ?? null;
+    },
+    async deleteSessionByToken(token) {
+      sessions.delete(token);
+    },
+  };
+}
+
+describe("Authentication routes", () => {
+  it("allows valid login and rejects invalid credentials", async () => {
+    const passwordHash = await hashPassword("correct-password");
+    const authService = new AuthService(
+      createInMemoryAuthRepository({
+        id: "user-1",
+        username: "owner",
+        passwordHash,
+      }),
+    );
+
+    const app = buildApp({ logger: false, authService });
+
+    const failed = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        username: "owner",
+        password: "wrong-password",
+      },
+    });
+
+    expect(failed.statusCode).toBe(401);
+
+    const success = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        username: "owner",
+        password: "correct-password",
+      },
+    });
+
+    expect(success.statusCode).toBe(200);
+    expect(success.headers["set-cookie"]).toBeDefined();
+    expect(success.json()).toMatchObject({
+      user: {
+        id: "user-1",
+        username: "owner",
+      },
+    });
+
+    await app.close();
+  });
+
+  it("protects health endpoints and allows logout", async () => {
+    const passwordHash = await hashPassword("correct-password");
+    const authService = new AuthService(
+      createInMemoryAuthRepository({
+        id: "user-1",
+        username: "owner",
+        passwordHash,
+      }),
+    );
+
+    const app = buildApp({ logger: false, authService });
+
+    const unauthorized = await app.inject({
+      method: "GET",
+      url: "/api/health/readings",
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        username: "owner",
+        password: "correct-password",
+      },
+    });
+    expect(login.statusCode).toBe(200);
+
+    const sessionCookie = login.headers["set-cookie"];
+    expect(sessionCookie).toBeDefined();
+    const cookieHeader = Array.isArray(sessionCookie) ? sessionCookie[0] : sessionCookie;
+    expect(cookieHeader).toBeDefined();
+
+    const authorized = await app.inject({
+      method: "GET",
+      url: "/api/health/readings",
+      headers: {
+        cookie: cookieHeader ?? "",
+      },
+    });
+    expect(authorized.statusCode).toBe(200);
+
+    const logout = await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: {
+        cookie: cookieHeader ?? "",
+      },
+    });
+    expect(logout.statusCode).toBe(200);
+
+    const rejectedAfterLogout = await app.inject({
+      method: "GET",
+      url: "/api/health/readings",
+      headers: {
+        cookie: cookieHeader ?? "",
+      },
+    });
+    expect(rejectedAfterLogout.statusCode).toBe(401);
+
+    await app.close();
+  });
+});
+

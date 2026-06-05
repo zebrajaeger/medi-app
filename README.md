@@ -15,6 +15,9 @@ Implemented foundation:
 - React/Vite PWA scaffold with installable manifest configuration
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
+- Prisma schema, migrations snapshot, required/sample seed workflow
+- Session-cookie authentication with protected API routes
+- Manual health data capture APIs and entry UI for readings, medication, and caffeine events
 
 Current stack:
 
@@ -112,6 +115,14 @@ Geschuetzte API-Bereiche (bereits abgesichert):
 - `/api/sync/*`
 - `/api/analytics/*`
 - `/api/export`
+
+## Data Entry
+
+Manuelle Erfassung ist bereits vorhanden:
+
+- Blutdruck/Puls als Reading (`/api/health/readings`)
+- Ereignisse fuer Medikamente und Koffein (`/api/health/events`)
+- Read-only Katalogoptionen fuer Formulare (`/api/catalog/items`)
 
 ## Verification
 

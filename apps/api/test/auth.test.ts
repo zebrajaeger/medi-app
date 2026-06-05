@@ -6,6 +6,7 @@ import type {
 } from "../src/repositories/authRepository.js";
 import { buildApp } from "../src/app.js";
 import { AuthService } from "../src/services/authService.js";
+import type { HealthRecordServiceContract } from "../src/services/healthRecordService.js";
 import { hashPassword } from "../src/services/passwordService.js";
 
 function createInMemoryAuthRepository(initialUser: AuthUserRecord): AuthRepository {
@@ -46,6 +47,36 @@ function createInMemoryAuthRepository(initialUser: AuthUserRecord): AuthReposito
 }
 
 describe("Authentication routes", () => {
+  const healthServiceStub: HealthRecordServiceContract = {
+    async listReadings() {
+      return [];
+    },
+    async createReading() {
+      return {};
+    },
+    async updateReading() {
+      return true;
+    },
+    async deleteReading() {
+      return true;
+    },
+    async listEvents() {
+      return [];
+    },
+    async createEvent() {
+      return {};
+    },
+    async updateEvent() {
+      return true;
+    },
+    async deleteEvent() {
+      return true;
+    },
+    async listCatalogItems() {
+      return [];
+    },
+  };
+
   it("allows valid login and rejects invalid credentials", async () => {
     const passwordHash = await hashPassword("correct-password");
     const authService = new AuthService(
@@ -56,7 +87,7 @@ describe("Authentication routes", () => {
       }),
     );
 
-    const app = buildApp({ logger: false, authService });
+    const app = buildApp({ logger: false, authService, healthRecordService: healthServiceStub });
 
     const failed = await app.inject({
       method: "POST",
@@ -100,7 +131,7 @@ describe("Authentication routes", () => {
       }),
     );
 
-    const app = buildApp({ logger: false, authService });
+    const app = buildApp({ logger: false, authService, healthRecordService: healthServiceStub });
 
     const unauthorized = await app.inject({
       method: "GET",
@@ -153,4 +184,3 @@ describe("Authentication routes", () => {
     await app.close();
   });
 });
-

@@ -27,12 +27,12 @@
 
 ## 4. Manual Health Data Capture
 
-- [ ] 4.1 Implement API endpoints for creating, updating, listing, and deleting blood pressure readings.
-- [ ] 4.2 Implement API endpoints for creating, updating, listing, and deleting health events.
-- [ ] 4.3 Build mobile-first reading entry UI for systolic, diastolic, pulse, time, context, source, and notes.
-- [ ] 4.4 Build medication and caffeine event entry UI using configured options.
-- [ ] 4.5 Add validation and tests for valid entries, invalid values, ownership, and time handling.
-- [ ] 4.6 Verify previous authentication and persistence behavior, then commit manual capture.
+- [x] 4.1 Implement API endpoints for creating, updating, listing, and deleting blood pressure readings.
+- [x] 4.2 Implement API endpoints for creating, updating, listing, and deleting health events.
+- [x] 4.3 Build mobile-first reading entry UI for systolic, diastolic, pulse, time, context, source, and notes.
+- [x] 4.4 Build medication and caffeine event entry UI using configured options.
+- [x] 4.5 Add validation and tests for valid entries, invalid values, ownership, and time handling.
+- [x] 4.6 Verify previous authentication and persistence behavior, then commit manual capture.
 
 ## 5. Configurable Catalogs
 

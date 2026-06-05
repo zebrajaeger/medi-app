@@ -114,6 +114,13 @@ h1 {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
+.entry-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin-bottom: 1rem;
+}
+
 .card {
   background: #ffffff;
   border: 1px solid #c6dbd8;
@@ -130,6 +137,22 @@ h1 {
 .card p {
   margin: 0;
   color: #2d4a4a;
+}
+
+.auth-form select {
+  border: 1px solid #b4cdca;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  background: #ffffff;
+}
+
+.data-list {
+  margin: 0;
+  padding-left: 1rem;
+  display: grid;
+  gap: 0.25rem;
+  color: #244242;
 }
 
 .action-row {

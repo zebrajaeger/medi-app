@@ -9,6 +9,11 @@ import Fastify, {
 import { prisma } from "./db/prisma.js";
 import { PrismaAuthRepository } from "./repositories/authRepository.js";
 import { AuthService, SESSION_COOKIE_NAME, type AuthUser } from "./services/authService.js";
+import {
+  HealthRecordService,
+  HealthValidationError,
+  type HealthRecordServiceContract,
+} from "./services/healthRecordService.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -23,10 +28,12 @@ declare module "fastify" {
 interface BuildAppOptions {
   logger?: FastifyBaseLogger | boolean;
   authService?: AuthService;
+  healthRecordService?: HealthRecordServiceContract;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const authService = options.authService ?? new AuthService(new PrismaAuthRepository(prisma));
+  const healthRecordService = options.healthRecordService ?? HealthRecordService.fromPrisma(prisma);
   const app = Fastify({
     logger: options.logger ?? true,
   });
@@ -126,10 +133,101 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     {
       preHandler: app.authenticate,
     },
-    async () => {
-      return {
-        items: [],
-      };
+    async (request, reply) => {
+      try {
+        const query = request.query as { from?: string; to?: string };
+        const items = await healthRecordService.listReadings(request.authUser!.id, query);
+        reply.send({ items });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post<{
+    Body: {
+      systolic: number;
+      diastolic: number;
+      pulse: number;
+      measuredAt: string;
+      source?: "MANUAL" | "OCR" | "IMPORT";
+      contexts?: string[];
+      notes?: string;
+      externalRef?: string;
+    };
+  }>(
+    "/api/health/readings",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const item = await healthRecordService.createReading(request.authUser!.id, request.body);
+        reply.status(201).send({ item });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch<{
+    Params: { id: string };
+    Body: {
+      systolic?: number;
+      diastolic?: number;
+      pulse?: number;
+      measuredAt?: string;
+      source?: "MANUAL" | "OCR" | "IMPORT";
+      contexts?: string[];
+      notes?: string | null;
+    };
+  }>(
+    "/api/health/readings/:id",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const updated = await healthRecordService.updateReading(
+          request.authUser!.id,
+          request.params.id,
+          request.body,
+        );
+        if (!updated) {
+          reply.status(404).send({ message: "Reading not found" });
+          return;
+        }
+        reply.send({ success: true });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/health/readings/:id",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      const removed = await healthRecordService.deleteReading(request.authUser!.id, request.params.id);
+      if (!removed) {
+        reply.status(404).send({ message: "Reading not found" });
+        return;
+      }
+      reply.send({ success: true });
     },
   );
 
@@ -138,10 +236,95 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     {
       preHandler: app.authenticate,
     },
-    async () => {
-      return {
-        items: [],
-      };
+    async (request, reply) => {
+      try {
+        const query = request.query as { from?: string; to?: string; type?: string };
+        const items = await healthRecordService.listEvents(request.authUser!.id, query);
+        reply.send({ items });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post<{
+    Body: {
+      type: string;
+      occurredAt: string;
+      payload?: Record<string, unknown>;
+      notes?: string;
+      externalRef?: string;
+    };
+  }>(
+    "/api/health/events",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const item = await healthRecordService.createEvent(request.authUser!.id, request.body);
+        reply.status(201).send({ item });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch<{
+    Params: { id: string };
+    Body: {
+      type?: string;
+      occurredAt?: string;
+      payload?: Record<string, unknown>;
+      notes?: string | null;
+    };
+  }>(
+    "/api/health/events/:id",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const updated = await healthRecordService.updateEvent(
+          request.authUser!.id,
+          request.params.id,
+          request.body,
+        );
+        if (!updated) {
+          reply.status(404).send({ message: "Event not found" });
+          return;
+        }
+        reply.send({ success: true });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/health/events/:id",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      const removed = await healthRecordService.deleteEvent(request.authUser!.id, request.params.id);
+      if (!removed) {
+        reply.status(404).send({ message: "Event not found" });
+        return;
+      }
+      reply.send({ success: true });
     },
   );
 
@@ -150,10 +333,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     {
       preHandler: app.authenticate,
     },
-    async () => {
-      return {
-        items: [],
+    async (request, reply) => {
+      const query = request.query as {
+        type?: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
       };
+      const items = await healthRecordService.listCatalogItems(request.authUser!.id, query.type);
+      reply.send({ items });
     },
   );
 

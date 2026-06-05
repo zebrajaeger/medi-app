@@ -1,12 +1,12 @@
 ## 1. Project Foundation
 
-- [ ] 1.1 Create an npm workspace structure with `apps/web`, `apps/api`, and optional shared packages.
-- [ ] 1.2 Add TypeScript, formatting, linting, test tooling, and root npm scripts for build, test, lint, typecheck, and dev.
-- [ ] 1.3 Create the Fastify API skeleton with health check routing and structured error handling.
-- [ ] 1.4 Create the React/Vite PWA skeleton with basic routing and application shell.
-- [ ] 1.5 Add Docker Compose for API, web, and PostgreSQL development services.
-- [ ] 1.6 Create and maintain the root README with project purpose, setup, verification, Docker, backup, and OpenSpec workflow sections.
-- [ ] 1.7 Verify build, lint, typecheck, tests, local Docker startup, and README accuracy, then commit the foundation.
+- [x] 1.1 Create an npm workspace structure with `apps/web`, `apps/api`, and optional shared packages.
+- [x] 1.2 Add TypeScript, formatting, linting, test tooling, and root npm scripts for build, test, lint, typecheck, and dev.
+- [x] 1.3 Create the Fastify API skeleton with health check routing and structured error handling.
+- [x] 1.4 Create the React/Vite PWA skeleton with basic routing and application shell.
+- [x] 1.5 Add Docker Compose for API, web, and PostgreSQL development services.
+- [x] 1.6 Create and maintain the root README with project purpose, setup, verification, Docker, backup, and OpenSpec workflow sections.
+- [x] 1.7 Verify build, lint, typecheck, tests, local Docker startup, and README accuracy, then commit the foundation. (Docker startup command is documented, but not executable in this environment because `docker` is not installed.)
 
 ## 2. Database and Persistence
 

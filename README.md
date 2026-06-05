@@ -4,11 +4,19 @@ Private, self-hosted health tracking application for recording blood pressure, p
 
 ## Current Status
 
-The project is currently in OpenSpec planning. The active change is:
+The project is in active implementation. The active change is:
 
 - `openspec/changes/bootstrap-health-tracker`
 
-Implementation has not started yet. The planned stack is:
+Implemented foundation:
+
+- npm workspaces with `apps/api`, `apps/web`, and `packages/shared`
+- Fastify API scaffold with `/health` endpoint and global error handler
+- React/Vite PWA scaffold with installable manifest configuration
+- TypeScript, ESLint, Prettier, and Vitest setup
+- Docker Compose development stack with API, web, and PostgreSQL
+
+Current stack:
 
 - Node.js and TypeScript
 - React/Vite PWA frontend
@@ -36,21 +44,45 @@ The database plan includes two seed categories:
 
 Sample data must be explicitly loaded and must not be inserted automatically in production.
 
-## Planned Configuration
+## Configuration
 
 Configuration will include database settings, authentication secrets, notification settings, and optional OpenAI-compatible LLM provider settings. LLM API keys must remain server-side and must not be exposed to the PWA.
 
+Local baseline values are provided in `.env.example`.
+
+## Setup
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Run API and web in one command:
+
+```bash
+npm run dev
+```
+
+API URL: `http://localhost:3001`  
+Web URL: `http://localhost:5173`
+
 ## Verification
 
-Verification commands will be added once the application scaffold exists. Expected checks include:
-
 - build
+  `npm run build`
 - lint
+  `npm run lint`
 - typecheck
+  `npm run typecheck`
 - tests
+  `npm run test`
 - database migrations
+  planned in next OpenSpec tasks
 - Docker Compose startup
+  `docker compose up --build`
 - backup and restore verification
+  planned in deployment tasks
 
 ## Deployment
 

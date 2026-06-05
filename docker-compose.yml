@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: medi-app-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: medi_app
+      POSTGRES_USER: medi
+      POSTGRES_PASSWORD: medi
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medi -d medi_app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: node:22-alpine
+    container_name: medi-app-api
+    working_dir: /workspace
+    command: sh -c "npm install && npm run -w @medi-app/api dev"
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgresql://medi:medi@db:5432/medi_app
+    ports:
+      - "3001:3001"
+    volumes:
+      - .:/workspace
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: node:22-alpine
+    container_name: medi-app-web
+    working_dir: /workspace
+    command: sh -c "npm install && npm run -w @medi-app/web dev"
+    environment:
+      NODE_ENV: development
+      VITE_API_BASE_URL: http://localhost:3001
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/workspace
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+

@@ -75,6 +75,15 @@ describe("Authentication routes", () => {
     async listCatalogItems() {
       return [];
     },
+    async createCatalogItem() {
+      return {};
+    },
+    async updateCatalogItem() {
+      return true;
+    },
+    async deleteCatalogItem() {
+      return true;
+    },
   };
 
   it("allows valid login and rejects invalid credentials", async () => {

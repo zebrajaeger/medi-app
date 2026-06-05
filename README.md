@@ -53,6 +53,9 @@ Configuration will include database settings, authentication secrets, notificati
 
 Local baseline values are provided in `.env.example`.
 
+Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.
+Optional kann ein anderer Pfad ueber `CATALOG_CONFIG_PATH` gesetzt werden.
+
 ## Setup
 
 Install dependencies:
@@ -122,7 +125,13 @@ Manuelle Erfassung ist bereits vorhanden:
 
 - Blutdruck/Puls als Reading (`/api/health/readings`)
 - Ereignisse fuer Medikamente und Koffein (`/api/health/events`)
-- Read-only Katalogoptionen fuer Formulare (`/api/catalog/items`)
+- Katalogverwaltung fuer Medikamente, Koffein, Event-Typen und Kontexte (`/api/catalog/items`)
+
+Die Dateneingabe nutzt aktive Katalogwerte konsistent:
+
+- Kontexte fuer Messungen kommen aus dem Kontext-Katalog.
+- Medikamenteneintraege nutzen konfigurierte Medikamenten-Keys und Dosisoptionen.
+- Koffeineintraege nutzen konfigurierte Koffein-Optionen.
 
 ## Verification
 

@@ -36,11 +36,11 @@
 
 ## 5. Configurable Catalogs
 
-- [ ] 5.1 Implement persisted catalogs for medications, dose options, caffeine types, and event types.
-- [ ] 5.2 Add seed/import support from repository configuration for default catalog values.
-- [ ] 5.3 Add API endpoints for listing and managing catalog entries.
-- [ ] 5.4 Add settings UI for viewing and editing catalog entries.
-- [ ] 5.5 Verify data entry uses catalog values consistently, then commit configurable catalogs.
+- [x] 5.1 Implement persisted catalogs for medications, dose options, caffeine types, and event types.
+- [x] 5.2 Add seed/import support from repository configuration for default catalog values.
+- [x] 5.3 Add API endpoints for listing and managing catalog entries.
+- [x] 5.4 Add settings UI for viewing and editing catalog entries.
+- [x] 5.5 Verify data entry uses catalog values consistently, then commit configurable catalogs. (Verified with `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, and `npm run db:validate` with a temporary `DATABASE_URL` environment value.)
 
 ## 6. Analytics MVP
 

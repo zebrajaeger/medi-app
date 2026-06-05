@@ -4,7 +4,11 @@ import {
   seedSampleData,
   type SeedDatabaseClient,
 } from "../src/services/seedService.js";
-import { DEFAULT_CATALOG_ITEMS, SAMPLE_EVENT_TEMPLATES, SAMPLE_READING_TEMPLATES } from "../src/services/seedData.js";
+import {
+  SAMPLE_EVENT_TEMPLATES,
+  SAMPLE_READING_TEMPLATES,
+  getDefaultCatalogItems,
+} from "../src/services/seedData.js";
 
 function createSeedDb(): SeedDatabaseClient {
   let user = {
@@ -71,13 +75,14 @@ function createSeedDb(): SeedDatabaseClient {
 describe("seedService", () => {
   it("seeds required user and default catalog items", async () => {
     const db = createSeedDb();
+    const expectedCatalogItems = getDefaultCatalogItems();
     const result = await seedRequiredData(db, {
       username: "owner",
       passwordHash: "hashed-password",
     });
 
     expect(result.username).toBe("owner");
-    expect(result.requiredCatalogItems).toBe(DEFAULT_CATALOG_ITEMS.length);
+    expect(result.requiredCatalogItems).toBe(expectedCatalogItems.length);
     expect(result.sampleEnabled).toBe(false);
   });
 
@@ -114,4 +119,3 @@ describe("seedService", () => {
     expect(sample.sampleEvents).toBe(SAMPLE_EVENT_TEMPLATES.length);
   });
 });
-

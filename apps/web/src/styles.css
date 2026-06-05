@@ -84,6 +84,14 @@ h1 {
   font: inherit;
 }
 
+.auth-form textarea {
+  border: 1px solid #b4cdca;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  resize: vertical;
+}
+
 .auth-form button,
 .action-row button {
   border: 1px solid #2e6e6c;
@@ -99,6 +107,12 @@ h1 {
 .action-row button:disabled {
   opacity: 0.7;
   cursor: not-allowed;
+}
+
+.button-secondary {
+  border: 1px solid #7d9d9a !important;
+  background: #ffffff !important;
+  color: #1f3d3d !important;
 }
 
 .error-text {
@@ -156,5 +170,138 @@ h1 {
 }
 
 .action-row {
+  margin-top: 1rem;
+}
+
+.context-fieldset {
+  margin: 0;
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.context-fieldset legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+}
+
+.checkbox-row {
+  display: flex !important;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500 !important;
+}
+
+.checkbox-row input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.muted-text {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #4e6e6b;
+}
+
+.settings-card {
+  margin-top: 1rem;
+}
+
+.catalog-type-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.type-button {
+  border: 1px solid #9dbdb9;
+  background: #f5fbfa;
+  color: #1f3d3d;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.type-button.active {
+  border-color: #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
+}
+
+.catalog-create-form {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.catalog-list li {
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.65rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.catalog-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.catalog-item-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.catalog-item-actions button {
+  border: 1px solid #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.catalog-item-actions button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.status-active,
+.status-inactive {
+  font-size: 0.82rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 99px;
+  border: 1px solid;
+}
+
+.status-active {
+  color: #1f6b48;
+  border-color: #91c8ac;
+  background: #edf8f2;
+}
+
+.status-inactive {
+  color: #7a4f30;
+  border-color: #d7bda4;
+  background: #fcf4ec;
+}
+
+.global-error {
   margin-top: 1rem;
 }

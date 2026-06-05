@@ -336,9 +336,90 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     async (request, reply) => {
       const query = request.query as {
         type?: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        includeInactive?: string;
       };
-      const items = await healthRecordService.listCatalogItems(request.authUser!.id, query.type);
+      const includeInactive = query.includeInactive === "true";
+      const items = await healthRecordService.listCatalogItems(
+        request.authUser!.id,
+        query.type,
+        includeInactive,
+      );
       reply.send({ items });
+    },
+  );
+
+  app.post<{
+    Body: {
+      type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+      key: string;
+      label: string;
+      metadata?: Record<string, unknown>;
+    };
+  }>(
+    "/api/catalog/items",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const item = await healthRecordService.createCatalogItem(request.authUser!.id, request.body);
+        reply.status(201).send({ item });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.patch<{
+    Params: { id: string };
+    Body: {
+      label?: string;
+      metadata?: Record<string, unknown>;
+      isActive?: boolean;
+    };
+  }>(
+    "/api/catalog/items/:id",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const updated = await healthRecordService.updateCatalogItem(
+          request.authUser!.id,
+          request.params.id,
+          request.body,
+        );
+        if (!updated) {
+          reply.status(404).send({ message: "Catalog item not found" });
+          return;
+        }
+        reply.send({ success: true });
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/catalog/items/:id",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      const removed = await healthRecordService.deleteCatalogItem(request.authUser!.id, request.params.id);
+      if (!removed) {
+        reply.status(404).send({ message: "Catalog item not found" });
+        return;
+      }
+      reply.send({ success: true });
     },
   );
 

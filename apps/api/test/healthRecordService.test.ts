@@ -31,6 +31,54 @@ type EventRecord = {
 function createInMemoryHealthService(): HealthRecordService {
   const readings: ReadingRecord[] = [];
   const events: EventRecord[] = [];
+  const catalogItems: Array<{
+    id: string;
+    userId: string;
+    type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+    key: string;
+    label: string;
+    metadata?: Record<string, unknown>;
+    isActive: boolean;
+  }> = [
+    {
+      id: "c1",
+      userId: "user-1",
+      type: "MEDICATION",
+      key: "ramipril",
+      label: "Ramipril",
+      metadata: {
+        doses: [
+          { value: 2.5, unit: "mg" },
+          { value: 5, unit: "mg" },
+        ],
+      },
+      isActive: true,
+    },
+    {
+      id: "c2",
+      userId: "user-1",
+      type: "CAFFEINE",
+      key: "espresso",
+      label: "Espresso",
+      isActive: true,
+    },
+    {
+      id: "c3",
+      userId: "user-1",
+      type: "EVENT_TYPE",
+      key: "medication-intake",
+      label: "Medikament eingenommen",
+      isActive: true,
+    },
+    {
+      id: "c4",
+      userId: "user-1",
+      type: "EVENT_TYPE",
+      key: "caffeine-intake",
+      label: "Koffein eingenommen",
+      isActive: true,
+    },
+  ];
 
   const readingStore = {
     async create(args: { data: Omit<ReadingRecord, "id"> }) {
@@ -150,21 +198,54 @@ function createInMemoryHealthService(): HealthRecordService {
   };
 
   const catalogStore = {
+    async create(args: {
+      data: {
+        userId: string;
+        type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        key: string;
+        label: string;
+        metadata?: Record<string, unknown>;
+        isActive: boolean;
+      };
+    }) {
+      const created = {
+        id: `catalog-${catalogItems.length + 1}`,
+        ...args.data,
+      };
+      catalogItems.push(created);
+      return created;
+    },
+    async findFirst(args: {
+      where: {
+        userId: string;
+        type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        key: string;
+        isActive?: boolean;
+      };
+    }) {
+      return (
+        catalogItems.find(
+          (item) =>
+            item.userId === args.where.userId &&
+            item.type === args.where.type &&
+            item.key === args.where.key &&
+            (args.where.isActive === undefined || item.isActive === args.where.isActive),
+        ) ?? null
+      );
+    },
     async findMany(args: {
       where: {
         userId: string;
-        isActive: boolean;
+        isActive?: boolean;
         type?: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
       };
       orderBy: { label: "asc" | "desc" };
     }) {
-      const items = [
-        { id: "c1", userId: "user-1", type: "MEDICATION", key: "ramipril", label: "Ramipril", isActive: true },
-        { id: "c2", userId: "user-1", type: "CAFFEINE", key: "espresso", label: "Espresso", isActive: true },
-      ] as Array<Record<string, unknown>>;
-
-      return items.filter((item) => {
-        if (item.userId !== args.where.userId || item.isActive !== args.where.isActive) {
+      return catalogItems.filter((item) => {
+        if (item.userId !== args.where.userId) {
+          return false;
+        }
+        if (args.where.isActive !== undefined && item.isActive !== args.where.isActive) {
           return false;
         }
         if (args.where.type && item.type !== args.where.type) {
@@ -172,6 +253,26 @@ function createInMemoryHealthService(): HealthRecordService {
         }
         return true;
       });
+    },
+    async updateMany(args: {
+      where: { id: string; userId: string };
+      data: {
+        label?: string;
+        metadata?: Record<string, unknown>;
+        isActive?: boolean;
+      };
+    }) {
+      const idx = catalogItems.findIndex(
+        (item) => item.id === args.where.id && item.userId === args.where.userId,
+      );
+      if (idx < 0) {
+        return { count: 0 };
+      }
+      catalogItems[idx] = {
+        ...catalogItems[idx],
+        ...args.data,
+      };
+      return { count: 1 };
     },
   };
 
@@ -239,6 +340,7 @@ describe("HealthRecordService", () => {
       service.createEvent("user-1", {
         type: "caffeine-intake",
         occurredAt: "not-a-date",
+        payload: { caffeineType: "espresso", amount: 1 },
       }),
     ).rejects.toThrow(HealthValidationError);
 
@@ -248,5 +350,39 @@ describe("HealthRecordService", () => {
 
     expect(catalog).toHaveLength(1);
     expect(catalog[0]?.key).toBe("ramipril");
+  });
+
+  it("enforces catalog consistency for medication and supports catalog management", async () => {
+    const service = createInMemoryHealthService();
+
+    await expect(
+      service.createEvent("user-1", {
+        type: "medication-intake",
+        occurredAt: "2026-06-05T10:15:00.000Z",
+        payload: { medication: "unknown-med", dose: 5, unit: "mg" },
+      }),
+    ).rejects.toThrow(HealthValidationError);
+
+    await expect(
+      service.createEvent("user-1", {
+        type: "medication-intake",
+        occurredAt: "2026-06-05T10:15:00.000Z",
+        payload: { medication: "ramipril", dose: 7, unit: "mg" },
+      }),
+    ).rejects.toThrow(HealthValidationError);
+
+    const createdCatalog = (await service.createCatalogItem("user-1", {
+      type: "MEDICATION",
+      key: "amlodipine",
+      label: "Amlodipine",
+    })) as { id: string };
+
+    const updated = await service.updateCatalogItem("user-1", createdCatalog.id, {
+      label: "Amlodipine 5mg",
+    });
+    expect(updated).toBe(true);
+
+    const deleted = await service.deleteCatalogItem("user-1", createdCatalog.id);
+    expect(deleted).toBe(true);
   });
 });

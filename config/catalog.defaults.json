@@ -1,0 +1,46 @@
+{
+  "medications": [
+    {
+      "key": "ramipril",
+      "label": "Ramipril",
+      "doses": [
+        { "value": 2.5, "unit": "mg" },
+        { "value": 5, "unit": "mg" }
+      ]
+    },
+    {
+      "key": "metoprolol",
+      "label": "Metoprolol",
+      "doses": [
+        { "value": 25, "unit": "mg" },
+        { "value": 50, "unit": "mg" }
+      ]
+    }
+  ],
+  "caffeine": [
+    {
+      "key": "espresso",
+      "label": "Espresso",
+      "defaultAmount": 1,
+      "unit": "shot",
+      "caffeineMg": 63
+    },
+    {
+      "key": "coffee-cup",
+      "label": "Tasse Kaffee",
+      "defaultAmount": 1,
+      "unit": "cup",
+      "caffeineMg": 95
+    }
+  ],
+  "eventTypes": [
+    { "key": "medication-intake", "label": "Medikament eingenommen" },
+    { "key": "caffeine-intake", "label": "Koffein eingenommen" }
+  ],
+  "contexts": [
+    { "key": "resting", "label": "In Ruhe" },
+    { "key": "working", "label": "Bei der Arbeit" },
+    { "key": "standing", "label": "Stehend" },
+    { "key": "sitting", "label": "Sitzend" }
+  ]
+}

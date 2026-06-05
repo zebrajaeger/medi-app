@@ -45,7 +45,20 @@ export interface EventUpdateInput {
   notes?: string | null;
 }
 
-type CatalogType = "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+export type CatalogType = "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+
+export interface CatalogCreateInput {
+  type: CatalogType;
+  key: string;
+  label: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface CatalogUpdateInput {
+  label?: string;
+  metadata?: Record<string, unknown>;
+  isActive?: boolean;
+}
 
 interface ReadingDataStore {
   create(args: {
@@ -121,10 +134,36 @@ interface EventDataStore {
 }
 
 interface CatalogDataStore {
+  create(args: {
+    data: {
+      userId: string;
+      type: CatalogType;
+      key: string;
+      label: string;
+      metadata?: Record<string, unknown>;
+      isActive: boolean;
+    };
+  }): Promise<unknown>;
+  findFirst(args: {
+    where: {
+      userId: string;
+      type: CatalogType;
+      key: string;
+      isActive?: boolean;
+    };
+  }): Promise<unknown | null>;
   findMany(args: {
-    where: { userId: string; isActive: boolean; type?: CatalogType };
+    where: { userId: string; type?: CatalogType; isActive?: boolean };
     orderBy: { label: "asc" | "desc" };
   }): Promise<unknown[]>;
+  updateMany(args: {
+    where: { id: string; userId: string };
+    data: {
+      label?: string;
+      metadata?: Record<string, unknown>;
+      isActive?: boolean;
+    };
+  }): Promise<{ count: number }>;
 }
 
 export interface HealthRecordServiceContract {
@@ -139,7 +178,10 @@ export interface HealthRecordServiceContract {
   createEvent(userId: string, input: EventCreateInput): Promise<unknown>;
   updateEvent(userId: string, eventId: string, input: EventUpdateInput): Promise<boolean>;
   deleteEvent(userId: string, eventId: string): Promise<boolean>;
-  listCatalogItems(userId: string, type?: CatalogType): Promise<unknown[]>;
+  listCatalogItems(userId: string, type?: CatalogType, includeInactive?: boolean): Promise<unknown[]>;
+  createCatalogItem(userId: string, input: CatalogCreateInput): Promise<unknown>;
+  updateCatalogItem(userId: string, catalogId: string, input: CatalogUpdateInput): Promise<boolean>;
+  deleteCatalogItem(userId: string, catalogId: string): Promise<boolean>;
 }
 
 export class HealthRecordService implements HealthRecordServiceContract {
@@ -202,7 +244,33 @@ export class HealthRecordService implements HealthRecordServiceContract {
       },
     };
 
-    return new HealthRecordService(readingStore, eventStore, prisma.catalogItem);
+    const catalogStore: CatalogDataStore = {
+      async create(args) {
+        return prisma.catalogItem.create({
+          data: {
+            ...args.data,
+            metadata: args.data.metadata as Prisma.InputJsonValue | undefined,
+          },
+        });
+      },
+      async findFirst(args) {
+        return prisma.catalogItem.findFirst(args);
+      },
+      async findMany(args) {
+        return prisma.catalogItem.findMany(args);
+      },
+      async updateMany(args) {
+        return prisma.catalogItem.updateMany({
+          ...args,
+          data: {
+            ...args.data,
+            metadata: args.data.metadata as Prisma.InputJsonValue | undefined,
+          },
+        });
+      },
+    };
+
+    return new HealthRecordService(readingStore, eventStore, catalogStore);
   }
 
   public async listReadings(userId: string, range?: { from?: string; to?: string }): Promise<unknown[]> {
@@ -276,6 +344,22 @@ export class HealthRecordService implements HealthRecordServiceContract {
   }
 
   public async createEvent(userId: string, input: EventCreateInput): Promise<unknown> {
+    const eventType = sanitizeEventType(input.type);
+    await this.assertCatalogKeyExists(userId, "EVENT_TYPE", eventType);
+
+    if (eventType === "medication-intake") {
+      const medicationItem = await this.assertCatalogKeyExists(
+        userId,
+        "MEDICATION",
+        input.payload?.medication,
+      );
+      assertMedicationPayload(input.payload, medicationItem);
+    }
+    if (eventType === "caffeine-intake") {
+      await this.assertCatalogKeyExists(userId, "CAFFEINE", input.payload?.caffeineType);
+      assertCaffeinePayload(input.payload);
+    }
+
     return this.eventStore.create({
       data: sanitizeEventCreateInput(userId, input),
     });
@@ -304,17 +388,81 @@ export class HealthRecordService implements HealthRecordServiceContract {
     return result.count > 0;
   }
 
-  public async listCatalogItems(userId: string, type?: CatalogType): Promise<unknown[]> {
+  public async listCatalogItems(
+    userId: string,
+    type?: CatalogType,
+    includeInactive = false,
+  ): Promise<unknown[]> {
     return this.catalogStore.findMany({
       where: {
         userId,
-        isActive: true,
+        ...(includeInactive ? {} : { isActive: true }),
         ...(type ? { type } : {}),
       },
       orderBy: {
         label: "asc",
       },
     });
+  }
+
+  public async createCatalogItem(userId: string, input: CatalogCreateInput): Promise<unknown> {
+    return this.catalogStore.create({
+      data: sanitizeCatalogCreateInput(userId, input),
+    });
+  }
+
+  public async updateCatalogItem(
+    userId: string,
+    catalogId: string,
+    input: CatalogUpdateInput,
+  ): Promise<boolean> {
+    const result = await this.catalogStore.updateMany({
+      where: {
+        id: catalogId,
+        userId,
+      },
+      data: sanitizeCatalogUpdateInput(input),
+    });
+    return result.count > 0;
+  }
+
+  public async deleteCatalogItem(userId: string, catalogId: string): Promise<boolean> {
+    const result = await this.catalogStore.updateMany({
+      where: {
+        id: catalogId,
+        userId,
+      },
+      data: {
+        isActive: false,
+      },
+    });
+    return result.count > 0;
+  }
+
+  private async assertCatalogKeyExists(
+    userId: string,
+    type: CatalogType,
+    keyValue: unknown,
+  ): Promise<{ metadata?: unknown }> {
+    if (typeof keyValue !== "string" || keyValue.trim().length === 0) {
+      throw new HealthValidationError(`Missing catalog key for ${type.toLowerCase()}`);
+    }
+
+    const key = keyValue.trim();
+    const existing = await this.catalogStore.findFirst({
+      where: {
+        userId,
+        type,
+        key,
+        isActive: true,
+      },
+    });
+
+    if (!existing) {
+      throw new HealthValidationError(`Unknown catalog key '${key}' for ${type.toLowerCase()}`);
+    }
+
+    return existing as { metadata?: unknown };
   }
 }
 
@@ -455,6 +603,84 @@ function sanitizeOptionalText(value: string | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function sanitizeCatalogType(value: string): CatalogType {
+  if (value === "MEDICATION" || value === "CAFFEINE" || value === "EVENT_TYPE" || value === "CONTEXT") {
+    return value;
+  }
+  throw new HealthValidationError("Invalid catalog type");
+}
+
+function sanitizeCatalogKey(value: string): string {
+  const key = value.trim().toLowerCase();
+  if (!key) {
+    throw new HealthValidationError("Catalog key is required");
+  }
+  if (!/^[a-z0-9-]+$/.test(key)) {
+    throw new HealthValidationError("Catalog key must match [a-z0-9-]+");
+  }
+  return key;
+}
+
+function sanitizeCatalogCreateInput(
+  userId: string,
+  input: CatalogCreateInput,
+): {
+  userId: string;
+  type: CatalogType;
+  key: string;
+  label: string;
+  metadata?: Record<string, unknown>;
+  isActive: boolean;
+} {
+  const label = input.label.trim();
+  if (!label) {
+    throw new HealthValidationError("Catalog label is required");
+  }
+
+  return {
+    userId,
+    type: sanitizeCatalogType(input.type),
+    key: sanitizeCatalogKey(input.key),
+    label,
+    metadata: input.metadata,
+    isActive: true,
+  };
+}
+
+function sanitizeCatalogUpdateInput(input: CatalogUpdateInput): {
+  label?: string;
+  metadata?: Record<string, unknown>;
+  isActive?: boolean;
+} {
+  const updates: {
+    label?: string;
+    metadata?: Record<string, unknown>;
+    isActive?: boolean;
+  } = {};
+
+  if (input.label !== undefined) {
+    const label = input.label.trim();
+    if (!label) {
+      throw new HealthValidationError("Catalog label cannot be empty");
+    }
+    updates.label = label;
+  }
+
+  if (input.metadata !== undefined) {
+    updates.metadata = input.metadata;
+  }
+
+  if (input.isActive !== undefined) {
+    updates.isActive = input.isActive;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    throw new HealthValidationError("At least one catalog field is required for update");
+  }
+
+  return updates;
+}
+
 function sanitizeEventCreateInput(
   userId: string,
   input: EventCreateInput,
@@ -507,4 +733,73 @@ function sanitizeEventUpdateInput(input: EventUpdateInput): {
   }
 
   return updates;
+}
+
+function assertMedicationPayload(
+  payload: Record<string, unknown> | undefined,
+  medicationCatalogItem: { metadata?: unknown },
+): void {
+  if (!payload) {
+    throw new HealthValidationError("Medication event payload is required");
+  }
+
+  const dose = payload.dose;
+  const unit = payload.unit;
+  if (typeof dose !== "number" || !Number.isFinite(dose) || dose <= 0) {
+    throw new HealthValidationError("Medication dose must be a positive number");
+  }
+  if (typeof unit !== "string" || unit.trim().length === 0) {
+    throw new HealthValidationError("Medication unit is required");
+  }
+
+  const allowedDoses = parseAllowedMedicationDoses(medicationCatalogItem.metadata);
+  if (allowedDoses.length === 0) {
+    return;
+  }
+
+  const doseMatches = allowedDoses.some(
+    (option) => option.value === dose && option.unit.toLowerCase() === unit.trim().toLowerCase(),
+  );
+  if (!doseMatches) {
+    throw new HealthValidationError("Medication dose is not in configured options");
+  }
+}
+
+function assertCaffeinePayload(payload: Record<string, unknown> | undefined): void {
+  if (!payload) {
+    throw new HealthValidationError("Caffeine event payload is required");
+  }
+
+  const amount = payload.amount;
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+    throw new HealthValidationError("Caffeine amount must be a positive number");
+  }
+}
+
+function parseAllowedMedicationDoses(metadata: unknown): Array<{ value: number; unit: string }> {
+  if (!metadata || typeof metadata !== "object") {
+    return [];
+  }
+
+  const doses = (metadata as { doses?: unknown }).doses;
+  if (!Array.isArray(doses)) {
+    return [];
+  }
+
+  return doses
+    .map((dose) => {
+      if (!dose || typeof dose !== "object") {
+        return null;
+      }
+      const value = (dose as { value?: unknown }).value;
+      const unit = (dose as { unit?: unknown }).unit;
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        return null;
+      }
+      if (typeof unit !== "string" || unit.trim().length === 0) {
+        return null;
+      }
+      return { value, unit: unit.trim() };
+    })
+    .filter((dose): dose is { value: number; unit: string } => dose !== null);
 }

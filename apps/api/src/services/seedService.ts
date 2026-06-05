@@ -1,6 +1,6 @@
 import type { CatalogType } from "../repositories/catalogRepository.js";
 import {
-  DEFAULT_CATALOG_ITEMS,
+  getDefaultCatalogItems,
   SAMPLE_EVENT_TEMPLATES,
   SAMPLE_READING_TEMPLATES,
   hoursAgo,
@@ -86,6 +86,7 @@ export interface SeedDatabaseClient {
 export interface RequiredSeedInput {
   username: string;
   passwordHash: string;
+  catalogConfigPath?: string;
 }
 
 export interface SampleSeedInput {
@@ -118,8 +119,9 @@ export async function seedRequiredData(
     },
   });
 
+  const defaultCatalogItems = getDefaultCatalogItems(input.catalogConfigPath);
   let requiredCatalogItems = 0;
-  for (const item of DEFAULT_CATALOG_ITEMS) {
+  for (const item of defaultCatalogItems) {
     await db.catalogItem.upsert({
       where: {
         userId_type_key: {
@@ -223,4 +225,3 @@ export async function seedSampleData(
     sampleEvents,
   };
 }
-

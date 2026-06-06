@@ -641,6 +641,7 @@ function App(): JSX.Element {
   const [ocrSaveTestImage, setOcrSaveTestImage] = useState(true);
   const [ocrAnalyzing, setOcrAnalyzing] = useState(false);
   const [ocrAnalysis, setOcrAnalysis] = useState<OcrReadingAnalysis | null>(null);
+  const [ocrCandidatesApplied, setOcrCandidatesApplied] = useState(false);
   const [eventAreaKey, setEventAreaKey] = useState("");
   const [eventItemKey, setEventItemKey] = useState("");
   const [eventValue, setEventValue] = useState("1");
@@ -763,6 +764,14 @@ function App(): JSX.Element {
     () => validateReadingValues(readingSystolic, readingDiastolic, readingPulse),
     [readingSystolic, readingDiastolic, readingPulse],
   );
+  const hasDetectedOcrValues = useMemo(() => {
+    if (!ocrAnalysis) {
+      return false;
+    }
+    const { systolic, diastolic, pulse } = ocrAnalysis.reading;
+    return systolic !== null || diastolic !== null || pulse !== null;
+  }, [ocrAnalysis]);
+  const canApplyOcrCandidates = hasDetectedOcrValues && !ocrCandidatesApplied;
   const readingSubmitDisabled =
     submitting || ocrAnalyzing || (ocrImageDataUrl !== null && !ocrAnalysis) || !readingValidation.isValid;
 
@@ -1899,6 +1908,7 @@ function App(): JSX.Element {
     setOcrImageDataUrl(null);
     setOcrImagePreviewUrl(null);
     setOcrAnalysis(null);
+    setOcrCandidatesApplied(false);
     setOcrAnalyzing(false);
     ocrRequestInFlightRef.current = false;
     setOcrStatus(null);
@@ -2030,6 +2040,7 @@ function App(): JSX.Element {
 
       const payload = (await response.json()) as OcrAnalyzeResponse;
       setOcrAnalysis(payload.analysis);
+      setOcrCandidatesApplied(false);
       const autoApplied =
         shouldAutoApplyOcrValues(payload.analysis.reading) &&
         applyOcrReadingValues(payload.analysis.reading);
@@ -2038,6 +2049,7 @@ function App(): JSX.Element {
         : "";
 
       if (autoApplied) {
+        setOcrCandidatesApplied(true);
         const message = `OCR abgeschlossen. Werte wurden automatisch uebernommen.${savedImageHint}`;
         setNotice(message);
         setOcrStatus({
@@ -2073,6 +2085,7 @@ function App(): JSX.Element {
       return;
     }
 
+    setOcrCandidatesApplied(true);
     setNotice("OCR-Werte uebernommen. Bitte kurz pruefen und dann speichern.");
     setOcrStatus({ state: "success", message: "OCR-Werte uebernommen. Du kannst jetzt speichern." });
   }
@@ -2533,7 +2546,7 @@ function App(): JSX.Element {
                 >
                   {ocrAnalyzing ? "OCR laeuft ..." : "OCR ausfuehren"}
                 </button>
-                {ocrAnalysis ? (
+                {canApplyOcrCandidates ? (
                   <button
                     type="button"
                     className="button-secondary"

@@ -54,7 +54,7 @@
 ## 7. PWA, Offline Sync, and Reminders
 
 - [x] 7.1 Add web app manifest, service worker, installability checks, and production PWA build configuration.
-- [ ] 7.2 Add IndexedDB local storage for pending readings and events.
+- [x] 7.2 Add IndexedDB local storage for pending readings and events.
 - [ ] 7.3 Implement idempotent sync API behavior with client-generated UUIDs.
 - [ ] 7.4 Build sync status UI for pending, synced, and failed entries.
 - [ ] 7.5 Add reminder settings for allowed days, time windows, frequency, and quiet hours.

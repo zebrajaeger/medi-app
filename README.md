@@ -14,6 +14,7 @@ Implemented foundation:
 - Fastify API scaffold with `/health` endpoint and global error handler
 - React/Vite PWA scaffold with installable manifest configuration
 - PWA installability checks in settings (install prompt status, update hint, offline-ready indicator)
+- IndexedDB-based offline outbox foundation for pending readings and events
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
@@ -80,6 +81,7 @@ PWA files and behavior:
 - Manifest and icons are generated through `vite-plugin-pwa` (see `apps/web/vite.config.ts` and `apps/web/public`).
 - Service worker update/offline readiness events are forwarded to the UI.
 - Installation status and install action are available in the settings page on supported devices.
+- If API calls fail due missing connectivity, new readings/events are queued in local IndexedDB as pending.
 
 Prisma client and schema validation:
 

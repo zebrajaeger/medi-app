@@ -723,6 +723,16 @@ h3 {
   margin-top: 0.85rem;
 }
 
+.notice-text {
+  margin: 0;
+  color: #1e6f4e;
+  font-size: 0.9rem;
+}
+
+.global-notice {
+  margin-top: 0.55rem;
+}
+
 .muted-text {
   margin: 0;
   font-size: 0.87rem;

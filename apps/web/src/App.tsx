@@ -1,4 +1,10 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  createClientReference,
+  getPendingOutboxCount,
+  queuePendingEvent,
+  queuePendingReading,
+} from "./offline/outbox";
 
 type AuthUser = {
   id: string;
@@ -250,6 +256,7 @@ function App(): JSX.Element {
   const [username, setUsername] = useState("owner");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState<PageKey>("capture");
@@ -275,6 +282,7 @@ function App(): JSX.Element {
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [pwaOfflineReady, setPwaOfflineReady] = useState(false);
+  const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
   const [catalogTypeFilter, setCatalogTypeFilter] = useState<CatalogType>(EVENT_AREA_TYPE);
   const [catalogLabelDrafts, setCatalogLabelDrafts] = useState<Record<string, string>>({});
   const [catalogMetadataDrafts, setCatalogMetadataDrafts] = useState<Record<string, string>>({});
@@ -734,6 +742,11 @@ function App(): JSX.Element {
     return catalogMetadataDrafts[item.id] ?? metadataToJsonText(item.metadata);
   }
 
+  async function refreshPendingOutboxCount(): Promise<void> {
+    const count = await getPendingOutboxCount();
+    setPendingOutboxCount(count);
+  }
+
   async function loadAnalyticsData(period: AnalyticsPeriod): Promise<void> {
     if (!user) {
       return;
@@ -786,6 +799,7 @@ function App(): JSX.Element {
     }
 
     await loadAnalyticsData(analyticsPeriod);
+    await refreshPendingOutboxCount();
   }
 
   useEffect(() => {
@@ -816,6 +830,7 @@ function App(): JSX.Element {
   useEffect(() => {
     if (!user) {
       setAnalyticsSnapshot(null);
+      setPendingOutboxCount(0);
       return;
     }
     void loadHealthData();
@@ -994,6 +1009,7 @@ function App(): JSX.Element {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
+    setNotice(null);
 
     try {
       const response = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -1028,6 +1044,7 @@ function App(): JSX.Element {
   async function handleLogout(): Promise<void> {
     setSubmitting(true);
     setError(null);
+    setNotice(null);
     try {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: "POST",
@@ -1038,6 +1055,7 @@ function App(): JSX.Element {
       setEvents([]);
       setCatalogItems([]);
       setAnalyticsSnapshot(null);
+      setPendingOutboxCount(0);
       setCurrentPage("capture");
       setCaptureView("overview");
       setMenuOpen(false);
@@ -1049,23 +1067,47 @@ function App(): JSX.Element {
   async function handleCreateReading(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
+
+    const readingPayload: Record<string, unknown> = {
+      systolic: Number(readingSystolic),
+      diastolic: Number(readingDiastolic),
+      pulse: Number(readingPulse),
+      measuredAt: toIsoDateTimeValue(readingMeasuredAt),
+      contexts: readingContextKeys,
+      notes: readingNotes || undefined,
+      source: "MANUAL",
+      externalRef: createClientReference("reading"),
+    };
+
+    const storeReadingOffline = async (): Promise<boolean> => {
+      const queued = await queuePendingReading(readingPayload);
+      if (!queued) {
+        setError("Offline-Speicherung fuer Messwert ist fehlgeschlagen.");
+        return false;
+      }
+
+      setReadingNotes("");
+      setCaptureView("overview");
+      setNotice("Keine Verbindung: Messwert wurde lokal gespeichert und fuer Sync vorgemerkt.");
+      await refreshPendingOutboxCount();
+      return true;
+    };
+
     try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await storeReadingOffline();
+        return;
+      }
+
       const response = await fetch(`${API_BASE_URL}/api/health/readings`, {
         method: "POST",
         credentials: "include",
         headers: {
           "content-type": "application/json",
         },
-        body: JSON.stringify({
-          systolic: Number(readingSystolic),
-          diastolic: Number(readingDiastolic),
-          pulse: Number(readingPulse),
-          measuredAt: toIsoDateTimeValue(readingMeasuredAt),
-          contexts: readingContextKeys,
-          notes: readingNotes || undefined,
-          source: "MANUAL",
-        }),
+        body: JSON.stringify(readingPayload),
       });
 
       if (!response.ok) {
@@ -1076,6 +1118,8 @@ function App(): JSX.Element {
       setReadingNotes("");
       setCaptureView("overview");
       await loadHealthData();
+    } catch {
+      await storeReadingOffline();
     } finally {
       setSubmitting(false);
     }
@@ -1084,24 +1128,47 @@ function App(): JSX.Element {
   async function handleCreateGenericEvent(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
+
+    const eventPayload: Record<string, unknown> = {
+      type: eventAreaKey,
+      occurredAt: toIsoDateTimeValue(eventOccurredAt),
+      payload: {
+        itemKey: eventItemKey,
+        value: Number(eventValue),
+        unit: eventUnit,
+      },
+      notes: "Ereignis ueber App erfasst",
+      externalRef: createClientReference("event"),
+    };
+
+    const storeEventOffline = async (): Promise<boolean> => {
+      const queued = await queuePendingEvent(eventPayload);
+      if (!queued) {
+        setError("Offline-Speicherung fuer Ereignis ist fehlgeschlagen.");
+        return false;
+      }
+
+      setCaptureView("overview");
+      setNotice("Keine Verbindung: Ereignis wurde lokal gespeichert und fuer Sync vorgemerkt.");
+      await refreshPendingOutboxCount();
+      return true;
+    };
+
     try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await storeEventOffline();
+        return;
+      }
+
       const response = await fetch(`${API_BASE_URL}/api/health/events`, {
         method: "POST",
         credentials: "include",
         headers: {
           "content-type": "application/json",
         },
-        body: JSON.stringify({
-          type: eventAreaKey,
-          occurredAt: toIsoDateTimeValue(eventOccurredAt),
-          payload: {
-            itemKey: eventItemKey,
-            value: Number(eventValue),
-            unit: eventUnit,
-          },
-          notes: "Ereignis ueber App erfasst",
-        }),
+        body: JSON.stringify(eventPayload),
       });
 
       if (!response.ok) {
@@ -1112,6 +1179,8 @@ function App(): JSX.Element {
 
       setCaptureView("overview");
       await loadHealthData();
+    } catch {
+      await storeEventOffline();
     } finally {
       setSubmitting(false);
     }
@@ -1786,6 +1855,7 @@ function App(): JSX.Element {
         <section className="page-panel">
           <h3>App Installation</h3>
           <p className="muted-text">{installabilityText}</p>
+          <p className="muted-text">Offline-Outbox: {pendingOutboxCount} ausstehend.</p>
           <div className="pwa-actions">
             {installabilityState === "installable" && deferredInstallPrompt ? (
               <button type="button" onClick={() => void handleInstallApp()}>
@@ -2054,6 +2124,7 @@ function App(): JSX.Element {
           {currentPage === "settings" ? renderSettingsPage() : null}
 
           {error ? <p className="error-text global-error">{error}</p> : null}
+          {notice ? <p className="notice-text global-notice">{notice}</p> : null}
         </>
       )}
     </main>

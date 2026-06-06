@@ -58,7 +58,7 @@
 - [x] 7.3 Implement idempotent sync API behavior with client-generated UUIDs.
 - [x] 7.4 Build sync status UI for pending, synced, and failed entries.
 - [x] 7.5 Add reminder settings for allowed days, time windows, frequency, and quiet hours.
-- [ ] 7.6 Implement Web Push subscription and randomized reminder scheduling where supported.
+- [x] 7.6 Implement Web Push subscription and randomized reminder scheduling where supported.
 - [ ] 7.7 Add tests for offline queueing, duplicate-safe sync, and reminder configuration, then commit PWA/offline/reminders.
 
 ## 8. Deployment and Operations

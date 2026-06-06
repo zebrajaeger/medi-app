@@ -54,6 +54,11 @@ h3 {
   font-size: 1rem;
 }
 
+h4.subheading {
+  margin: 0.65rem 0 0;
+  font-size: 0.9rem;
+}
+
 .top-actions {
   display: flex;
   align-items: center;
@@ -497,6 +502,24 @@ h3 {
   font-size: 0.88rem;
   color: #3c5c5a;
   text-align: center;
+}
+
+.reminder-preview-list {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.reminder-preview-list li {
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.86rem;
 }
 
 @media (max-width: 620px) {

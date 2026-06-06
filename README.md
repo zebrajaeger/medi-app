@@ -18,6 +18,7 @@ Implemented foundation:
 - Duplicate-safe sync via `externalRef` (client UUID) for readings/events on repeated retries
 - Sync status UI in settings (pending, failed, synced-in-session, manual sync trigger)
 - Reminder settings for weekdays, active time window, frequency per day, and quiet hours
+- Web-Push subscription flow (where supported) and deterministic randomized reminder schedule preview
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
@@ -57,6 +58,8 @@ Sample data must be explicitly loaded and must not be inserted automatically in 
 Configuration will include database settings, authentication secrets, notification settings, and optional OpenAI-compatible LLM provider settings. LLM API keys must remain server-side and must not be exposed to the PWA.
 
 Local baseline values are provided in `.env.example`.
+
+For Web Push subscription setup, configure `VAPID_PUBLIC_KEY` (and later push delivery with `VAPID_PRIVATE_KEY`).
 
 Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.  
 Das Format unterstuetzt beliebige `eventAreas` mit `items` und `values`.

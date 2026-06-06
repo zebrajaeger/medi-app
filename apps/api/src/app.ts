@@ -20,6 +20,16 @@ import {
   ReminderValidationError,
   type ReminderSettingsPayload,
 } from "./services/reminderSettingsService.js";
+import {
+  ReminderPushService,
+  ReminderPushValidationError,
+  type ReminderPushStatus,
+  type ReminderPushSubscriptionInput,
+} from "./services/reminderPushService.js";
+import {
+  ReminderScheduleService,
+  type ReminderScheduleItem,
+} from "./services/reminderScheduleService.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -35,7 +45,28 @@ interface BuildAppOptions {
   logger?: FastifyBaseLogger | boolean;
   authService?: AuthService;
   healthRecordService?: HealthRecordServiceContract;
-  reminderSettingsService?: ReminderSettingsService;
+  reminderSettingsService?: ReminderSettingsServiceContract;
+  reminderPushService?: ReminderPushServiceContract;
+  reminderScheduleService?: ReminderScheduleServiceContract;
+}
+
+interface ReminderSettingsServiceContract {
+  getSettings(userId: string): Promise<ReminderSettingsPayload>;
+  saveSettings(userId: string, input: ReminderSettingsPayload): Promise<ReminderSettingsPayload>;
+}
+
+interface ReminderPushServiceContract {
+  getStatus(userId: string): Promise<ReminderPushStatus>;
+  upsertSubscription(userId: string, input: ReminderPushSubscriptionInput): Promise<ReminderPushStatus>;
+  deactivateSubscription(userId: string, endpoint: string): Promise<ReminderPushStatus>;
+}
+
+interface ReminderScheduleServiceContract {
+  generateSchedule(
+    userId: string,
+    settings: ReminderSettingsPayload,
+    options?: { days?: number; now?: Date },
+  ): ReminderScheduleItem[];
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -43,6 +74,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const healthRecordService = options.healthRecordService ?? HealthRecordService.fromPrisma(prisma);
   const reminderSettingsService =
     options.reminderSettingsService ?? ReminderSettingsService.fromPrisma(prisma);
+  const reminderPushService = options.reminderPushService ?? ReminderPushService.fromPrisma(prisma);
+  const reminderScheduleService = options.reminderScheduleService ?? new ReminderScheduleService();
   const app = Fastify({
     logger: options.logger ?? true,
   });
@@ -464,6 +497,98 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         reply.send({ settings });
       } catch (error) {
         if (error instanceof ReminderValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.get(
+    "/api/reminders/push/status",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const status = await reminderPushService.getStatus(request.authUser!.id);
+        reply.send(status);
+      } catch (error) {
+        if (error instanceof ReminderPushValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post<{
+    Body: ReminderPushSubscriptionInput;
+  }>(
+    "/api/reminders/push/subscriptions",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const status = await reminderPushService.upsertSubscription(request.authUser!.id, request.body);
+        reply.send(status);
+      } catch (error) {
+        if (error instanceof ReminderPushValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post<{
+    Body: {
+      endpoint: string;
+    };
+  }>(
+    "/api/reminders/push/unsubscribe",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const status = await reminderPushService.deactivateSubscription(
+          request.authUser!.id,
+          request.body.endpoint,
+        );
+        reply.send(status);
+      } catch (error) {
+        if (error instanceof ReminderPushValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.get(
+    "/api/reminders/schedule",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const query = request.query as { days?: string };
+        const days = query.days ? Number(query.days) : undefined;
+        const settings = await reminderSettingsService.getSettings(request.authUser!.id);
+        const items = reminderScheduleService.generateSchedule(request.authUser!.id, settings, { days });
+        reply.send({ items });
+      } catch (error) {
+        if (error instanceof ReminderValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        if (error instanceof ReminderPushValidationError) {
           reply.status(400).send({ message: error.message });
           return;
         }

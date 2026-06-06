@@ -102,6 +102,31 @@ type ReminderSettingsResponse = {
   settings: ReminderSettingsPayload;
 };
 
+type ReminderPushStatus = {
+  configured: boolean;
+  vapidPublicKey: string | null;
+  activeSubscriptions: number;
+};
+
+type ReminderScheduleItem = {
+  scheduledAt: string;
+  weekday: ReminderWeekday;
+  localTime: string;
+};
+
+type ReminderScheduleResponse = {
+  items: ReminderScheduleItem[];
+};
+
+type ReminderNotificationState =
+  | "checking"
+  | "active"
+  | "inactive"
+  | "permission-required"
+  | "denied"
+  | "unsupported"
+  | "config-missing";
+
 type OutboxSyncStatus = {
   pending: number;
   failed: number;
@@ -154,6 +179,11 @@ const DEFAULT_REMINDER_SETTINGS: ReminderSettingsPayload = {
   quietStart: "22:00",
   quietEnd: "07:00",
   timezone: null,
+};
+const DEFAULT_REMINDER_PUSH_STATUS: ReminderPushStatus = {
+  configured: false,
+  vapidPublicKey: null,
+  activeSubscriptions: 0,
 };
 
 async function fetchCurrentUser(): Promise<AuthUser | null> {
@@ -294,6 +324,47 @@ function getBrowserTimezone(): string | null {
   return timezone;
 }
 
+function supportsWebPushInBrowser(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  return "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+}
+
+function urlBase64ToArrayBuffer(value: string): ArrayBuffer {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let index = 0; index < rawData.length; ++index) {
+    outputArray[index] = rawData.charCodeAt(index);
+  }
+  return outputArray.buffer.slice(0);
+}
+
+function resolveNotificationState(pushStatus: ReminderPushStatus): ReminderNotificationState {
+  if (!supportsWebPushInBrowser()) {
+    return "unsupported";
+  }
+
+  const permission = Notification.permission;
+  if (permission === "denied") {
+    return "denied";
+  }
+  if (!pushStatus.configured) {
+    return "config-missing";
+  }
+  if (pushStatus.activeSubscriptions > 0 && permission === "granted") {
+    return "active";
+  }
+  if (permission === "default") {
+    return "permission-required";
+  }
+
+  return "inactive";
+}
+
 function normalizeReminderSettings(
   input: ReminderSettingsPayload | null | undefined,
 ): ReminderSettingsPayload {
@@ -375,6 +446,12 @@ function App(): JSX.Element {
     normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS),
   );
   const [reminderSaving, setReminderSaving] = useState(false);
+  const [reminderPushStatus, setReminderPushStatus] = useState<ReminderPushStatus>(
+    DEFAULT_REMINDER_PUSH_STATUS,
+  );
+  const [reminderSchedulePreview, setReminderSchedulePreview] = useState<ReminderScheduleItem[]>([]);
+  const [notificationState, setNotificationState] = useState<ReminderNotificationState>("checking");
+  const [pushActionLoading, setPushActionLoading] = useState(false);
   const [outboxStatus, setOutboxStatus] = useState<OutboxSyncStatus>({
     pending: 0,
     failed: 0,
@@ -833,6 +910,28 @@ function App(): JSX.Element {
     return "PWA-Installation wird auf diesem Geraet/Browser nicht unterstuetzt.";
   }, [installabilityState]);
 
+  const notificationStatusText = useMemo(() => {
+    if (notificationState === "checking") {
+      return "Benachrichtigungsstatus wird geprueft...";
+    }
+    if (notificationState === "active") {
+      return "Push-Benachrichtigungen sind aktiv.";
+    }
+    if (notificationState === "inactive") {
+      return "Push ist verfuegbar, aber aktuell nicht aktiviert.";
+    }
+    if (notificationState === "permission-required") {
+      return "Push braucht deine Berechtigung im Browser.";
+    }
+    if (notificationState === "denied") {
+      return "Benachrichtigungen wurden im Browser blockiert.";
+    }
+    if (notificationState === "config-missing") {
+      return "Push ist serverseitig noch nicht konfiguriert (VAPID fehlt).";
+    }
+    return "Push wird auf diesem Browser/Geraet nicht unterstuetzt.";
+  }, [notificationState]);
+
   function getCatalogLabelDraft(item: CatalogItem): string {
     return catalogLabelDrafts[item.id] ?? item.label;
   }
@@ -976,7 +1075,8 @@ function App(): JSX.Element {
       );
     }
 
-    const [readingResponse, eventResponse, catalogResponse, reminderResponse] = await Promise.all([
+    const [readingResponse, eventResponse, catalogResponse, reminderResponse, pushStatusResponse, scheduleResponse] =
+      await Promise.all([
       fetch(`${API_BASE_URL}/api/health/readings`, {
         credentials: "include",
       }),
@@ -987,6 +1087,12 @@ function App(): JSX.Element {
         credentials: "include",
       }),
       fetch(`${API_BASE_URL}/api/reminders/settings`, {
+        credentials: "include",
+      }),
+      fetch(`${API_BASE_URL}/api/reminders/push/status`, {
+        credentials: "include",
+      }),
+      fetch(`${API_BASE_URL}/api/reminders/schedule?days=7`, {
         credentials: "include",
       }),
     ]);
@@ -1006,6 +1112,20 @@ function App(): JSX.Element {
     if (reminderResponse.ok) {
       const payload = (await reminderResponse.json()) as ReminderSettingsResponse;
       setReminderSettings(normalizeReminderSettings(payload.settings));
+    }
+    if (pushStatusResponse.ok) {
+      const payload = (await pushStatusResponse.json()) as ReminderPushStatus;
+      setReminderPushStatus(payload);
+      setNotificationState(resolveNotificationState(payload));
+    } else {
+      setReminderPushStatus(DEFAULT_REMINDER_PUSH_STATUS);
+      setNotificationState(resolveNotificationState(DEFAULT_REMINDER_PUSH_STATUS));
+    }
+    if (scheduleResponse.ok) {
+      const payload = (await scheduleResponse.json()) as ReminderScheduleResponse;
+      setReminderSchedulePreview(payload.items ?? []);
+    } else {
+      setReminderSchedulePreview([]);
     }
 
     await loadAnalyticsData(analyticsPeriod);
@@ -1040,6 +1160,9 @@ function App(): JSX.Element {
     if (!user) {
       setAnalyticsSnapshot(null);
       setReminderSettings(normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS));
+      setReminderPushStatus(DEFAULT_REMINDER_PUSH_STATUS);
+      setReminderSchedulePreview([]);
+      setNotificationState("checking");
       setOutboxStatus({
         pending: 0,
         failed: 0,
@@ -1134,6 +1257,28 @@ function App(): JSX.Element {
       window.removeEventListener("medi-pwa-offline-ready", onOfflineReady);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    if (!supportsWebPushInBrowser()) {
+      setNotificationState("unsupported");
+      return;
+    }
+
+    const refresh = (): void => {
+      setNotificationState(resolveNotificationState(reminderPushStatus));
+    };
+
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user, reminderPushStatus]);
 
   useEffect(() => {
     if (!eventAreas.length) {
@@ -1304,6 +1449,129 @@ function App(): JSX.Element {
     }
   }
 
+  async function handleEnablePushNotifications(): Promise<void> {
+    setPushActionLoading(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      if (!supportsWebPushInBrowser()) {
+        setNotificationState("unsupported");
+        setError("Push wird in diesem Browser nicht unterstuetzt.");
+        return;
+      }
+
+      if (!reminderPushStatus.configured || !reminderPushStatus.vapidPublicKey) {
+        setNotificationState("config-missing");
+        setError("Push ist serverseitig noch nicht konfiguriert.");
+        return;
+      }
+
+      let permission = Notification.permission;
+      if (permission === "default") {
+        permission = await Notification.requestPermission();
+      }
+
+      if (permission !== "granted") {
+        setNotificationState(permission === "denied" ? "denied" : "permission-required");
+        setError("Benachrichtigungsberechtigung wurde nicht erteilt.");
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      const existingSubscription = await registration.pushManager.getSubscription();
+      const subscription =
+        existingSubscription ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToArrayBuffer(reminderPushStatus.vapidPublicKey),
+        }));
+
+      const payload = subscription.toJSON();
+      const response = await fetch(`${API_BASE_URL}/api/reminders/push/subscriptions`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          endpoint: subscription.endpoint,
+          expirationTime: payload.expirationTime ?? null,
+          keys: {
+            p256dh: payload.keys?.p256dh ?? "",
+            auth: payload.keys?.auth ?? "",
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const apiMessage = await readApiErrorMessage(response);
+        setError(apiMessage ?? "Push-Registrierung ist fehlgeschlagen.");
+        return;
+      }
+
+      const nextStatus = (await response.json()) as ReminderPushStatus;
+      setReminderPushStatus(nextStatus);
+      setNotificationState(resolveNotificationState(nextStatus));
+      setNotice("Push-Benachrichtigungen aktiviert.");
+    } catch {
+      setError("Push-Registrierung ist fehlgeschlagen.");
+    } finally {
+      setPushActionLoading(false);
+    }
+  }
+
+  async function handleDisablePushNotifications(): Promise<void> {
+    setPushActionLoading(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      if (!supportsWebPushInBrowser()) {
+        setNotificationState("unsupported");
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+
+      let endpoint = "";
+      if (subscription) {
+        endpoint = subscription.endpoint;
+        await subscription.unsubscribe();
+      }
+
+      if (endpoint) {
+        const response = await fetch(`${API_BASE_URL}/api/reminders/push/unsubscribe`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ endpoint }),
+        });
+        if (response.ok) {
+          const nextStatus = (await response.json()) as ReminderPushStatus;
+          setReminderPushStatus(nextStatus);
+          setNotificationState(resolveNotificationState(nextStatus));
+        }
+      } else {
+        const fallbackStatus: ReminderPushStatus = {
+          ...reminderPushStatus,
+          activeSubscriptions: 0,
+        };
+        setReminderPushStatus(fallbackStatus);
+        setNotificationState(resolveNotificationState(fallbackStatus));
+      }
+
+      setNotice("Push-Benachrichtigungen deaktiviert.");
+    } catch {
+      setError("Push konnte nicht deaktiviert werden.");
+    } finally {
+      setPushActionLoading(false);
+    }
+  }
+
   function handleEventAreaSelection(nextAreaKey: string): void {
     setEventAreaKey(nextAreaKey);
   }
@@ -1369,6 +1637,9 @@ function App(): JSX.Element {
       setCatalogItems([]);
       setAnalyticsSnapshot(null);
       setReminderSettings(normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS));
+      setReminderPushStatus(DEFAULT_REMINDER_PUSH_STATUS);
+      setReminderSchedulePreview([]);
+      setNotificationState("checking");
       setOutboxStatus({
         pending: 0,
         failed: 0,
@@ -2223,6 +2494,26 @@ function App(): JSX.Element {
 
         <section className="page-panel">
           <h3>Erinnerungen</h3>
+          <p className="muted-text">{notificationStatusText}</p>
+          <div className="pwa-actions">
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={pushActionLoading || notificationState === "unsupported"}
+              onClick={() => void handleEnablePushNotifications()}
+            >
+              Push aktivieren
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={pushActionLoading || reminderPushStatus.activeSubscriptions === 0}
+              onClick={() => void handleDisablePushNotifications()}
+            >
+              Push deaktivieren
+            </button>
+          </div>
+
           <form className="auth-form" onSubmit={(event) => void handleSaveReminderSettings(event)}>
             <label className="checkbox-inline">
               <input
@@ -2360,6 +2651,19 @@ function App(): JSX.Element {
               Erinnerungseinstellungen speichern
             </button>
           </form>
+          <h4 className="subheading">Naechste Erinnerungsfenster</h4>
+          {reminderSchedulePreview.length ? (
+            <ul className="reminder-preview-list">
+              {reminderSchedulePreview.slice(0, 10).map((item) => (
+                <li key={`${item.scheduledAt}-${item.localTime}`}>
+                  <strong>{item.weekday}</strong>
+                  <span>{new Date(item.scheduledAt).toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted-text">Aktuell keine geplanten Zeitpunkte.</p>
+          )}
           <p className="muted-text">
             Erinnerungspunkte werden spaeter in zufaelligen Zeitpunkten innerhalb des Fensters geplant.
           </p>

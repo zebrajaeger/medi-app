@@ -2066,8 +2066,7 @@ function App(): JSX.Element {
     }
   }
 
-  async function handleCreateReading(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
+  async function handleCreateReading(): Promise<void> {
     setError(null);
     setNotice(null);
 
@@ -2351,7 +2350,12 @@ function App(): JSX.Element {
               Zur Uebersicht
             </button>
           </div>
-          <form className="auth-form" onSubmit={(event) => void handleCreateReading(event)}>
+          <form
+            className="auth-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+            }}
+          >
             <label>
               Zeitpunkt
               <div className="datetime-input-row">
@@ -2588,7 +2592,13 @@ function App(): JSX.Element {
               />
             </label>
             <p className="muted-text">Quelle fuer diesen Messwert: {readingSource === "OCR" ? "OCR" : "MANUELL"}</p>
-            <button type="submit" disabled={submitting}>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => {
+                void handleCreateReading();
+              }}
+            >
               Messwert speichern
             </button>
           </form>

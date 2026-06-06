@@ -84,6 +84,24 @@ type AnalyticsSnapshotResponse = {
   summary: AnalyticsSummaryPayload;
 };
 
+type ReminderWeekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
+
+type ReminderSettingsPayload = {
+  enabled: boolean;
+  allowedDays: ReminderWeekday[];
+  windowStart: string;
+  windowEnd: string;
+  frequencyPerDay: number;
+  quietHoursEnabled: boolean;
+  quietStart: string;
+  quietEnd: string;
+  timezone: string | null;
+};
+
+type ReminderSettingsResponse = {
+  settings: ReminderSettingsPayload;
+};
+
 type OutboxSyncStatus = {
   pending: number;
   failed: number;
@@ -117,6 +135,26 @@ const ANALYTICS_PERIODS: Array<{ key: AnalyticsPeriod; label: string }> = [
   { key: "month", label: "Monat" },
   { key: "all", label: "Alles" },
 ];
+const REMINDER_WEEKDAYS: Array<{ key: ReminderWeekday; label: string }> = [
+  { key: "MON", label: "Mo" },
+  { key: "TUE", label: "Di" },
+  { key: "WED", label: "Mi" },
+  { key: "THU", label: "Do" },
+  { key: "FRI", label: "Fr" },
+  { key: "SAT", label: "Sa" },
+  { key: "SUN", label: "So" },
+];
+const DEFAULT_REMINDER_SETTINGS: ReminderSettingsPayload = {
+  enabled: false,
+  allowedDays: REMINDER_WEEKDAYS.map((item) => item.key),
+  windowStart: "08:00",
+  windowEnd: "20:00",
+  frequencyPerDay: 2,
+  quietHoursEnabled: true,
+  quietStart: "22:00",
+  quietEnd: "07:00",
+  timezone: null,
+};
 
 async function fetchCurrentUser(): Promise<AuthUser | null> {
   const response = await fetch(`${API_BASE_URL}/auth/me`, {
@@ -244,6 +282,46 @@ function detectStandaloneDisplayMode(): boolean {
   return mediaQueryStandalone || navigatorStandalone === true;
 }
 
+function getBrowserTimezone(): string | null {
+  if (typeof Intl === "undefined") {
+    return null;
+  }
+
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (typeof timezone !== "string" || timezone.trim().length === 0) {
+    return null;
+  }
+  return timezone;
+}
+
+function normalizeReminderSettings(
+  input: ReminderSettingsPayload | null | undefined,
+): ReminderSettingsPayload {
+  const normalizedDays = Array.from(
+    new Set(
+      (input?.allowedDays ?? []).filter((day): day is ReminderWeekday =>
+        REMINDER_WEEKDAYS.some((entry) => entry.key === day),
+      ),
+    ),
+  ).sort(
+    (a, b) =>
+      REMINDER_WEEKDAYS.findIndex((entry) => entry.key === a) -
+      REMINDER_WEEKDAYS.findIndex((entry) => entry.key === b),
+  );
+
+  return {
+    enabled: input?.enabled === true,
+    allowedDays: normalizedDays.length ? normalizedDays : [...DEFAULT_REMINDER_SETTINGS.allowedDays],
+    windowStart: input?.windowStart ?? DEFAULT_REMINDER_SETTINGS.windowStart,
+    windowEnd: input?.windowEnd ?? DEFAULT_REMINDER_SETTINGS.windowEnd,
+    frequencyPerDay: clamp(Math.round(input?.frequencyPerDay ?? DEFAULT_REMINDER_SETTINGS.frequencyPerDay), 1, 12),
+    quietHoursEnabled: input?.quietHoursEnabled !== false,
+    quietStart: input?.quietStart ?? DEFAULT_REMINDER_SETTINGS.quietStart,
+    quietEnd: input?.quietEnd ?? DEFAULT_REMINDER_SETTINGS.quietEnd,
+    timezone: input?.timezone ?? DEFAULT_REMINDER_SETTINGS.timezone,
+  };
+}
+
 function getPeriodStart(period: AnalyticsPeriod, now: Date): Date | null {
   if (period === "all") {
     return null;
@@ -293,6 +371,10 @@ function App(): JSX.Element {
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [pwaOfflineReady, setPwaOfflineReady] = useState(false);
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettingsPayload>(() =>
+    normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS),
+  );
+  const [reminderSaving, setReminderSaving] = useState(false);
   const [outboxStatus, setOutboxStatus] = useState<OutboxSyncStatus>({
     pending: 0,
     failed: 0,
@@ -894,7 +976,7 @@ function App(): JSX.Element {
       );
     }
 
-    const [readingResponse, eventResponse, catalogResponse] = await Promise.all([
+    const [readingResponse, eventResponse, catalogResponse, reminderResponse] = await Promise.all([
       fetch(`${API_BASE_URL}/api/health/readings`, {
         credentials: "include",
       }),
@@ -902,6 +984,9 @@ function App(): JSX.Element {
         credentials: "include",
       }),
       fetch(`${API_BASE_URL}/api/catalog/items?includeInactive=true`, {
+        credentials: "include",
+      }),
+      fetch(`${API_BASE_URL}/api/reminders/settings`, {
         credentials: "include",
       }),
     ]);
@@ -917,6 +1002,10 @@ function App(): JSX.Element {
     if (catalogResponse.ok) {
       const payload = (await catalogResponse.json()) as { items: CatalogItem[] };
       setCatalogItems(payload.items ?? []);
+    }
+    if (reminderResponse.ok) {
+      const payload = (await reminderResponse.json()) as ReminderSettingsResponse;
+      setReminderSettings(normalizeReminderSettings(payload.settings));
     }
 
     await loadAnalyticsData(analyticsPeriod);
@@ -950,6 +1039,7 @@ function App(): JSX.Element {
   useEffect(() => {
     if (!user) {
       setAnalyticsSnapshot(null);
+      setReminderSettings(normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS));
       setOutboxStatus({
         pending: 0,
         failed: 0,
@@ -1154,6 +1244,66 @@ function App(): JSX.Element {
     }
   }
 
+  function toggleReminderDay(day: ReminderWeekday): void {
+    setReminderSettings((current) => {
+      const alreadySelected = current.allowedDays.includes(day);
+      if (alreadySelected) {
+        return {
+          ...current,
+          allowedDays: current.allowedDays.filter((item) => item !== day),
+        };
+      }
+
+      const nextDays = [...current.allowedDays, day].sort(
+        (a, b) =>
+          REMINDER_WEEKDAYS.findIndex((entry) => entry.key === a) -
+          REMINDER_WEEKDAYS.findIndex((entry) => entry.key === b),
+      );
+      return {
+        ...current,
+        allowedDays: nextDays,
+      };
+    });
+  }
+
+  async function handleSaveReminderSettings(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    setError(null);
+    setNotice(null);
+    setReminderSaving(true);
+
+    const payload: ReminderSettingsPayload = {
+      ...reminderSettings,
+      frequencyPerDay: clamp(Math.round(reminderSettings.frequencyPerDay), 1, 12),
+      timezone: reminderSettings.timezone ?? getBrowserTimezone(),
+    };
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/reminders/settings`, {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const apiMessage = await readApiErrorMessage(response);
+        setError(apiMessage ?? "Erinnerungseinstellungen konnten nicht gespeichert werden.");
+        return;
+      }
+
+      const data = (await response.json()) as ReminderSettingsResponse;
+      setReminderSettings(normalizeReminderSettings(data.settings));
+      setNotice("Erinnerungseinstellungen gespeichert.");
+    } catch {
+      setError("Erinnerungseinstellungen konnten nicht gespeichert werden.");
+    } finally {
+      setReminderSaving(false);
+    }
+  }
+
   function handleEventAreaSelection(nextAreaKey: string): void {
     setEventAreaKey(nextAreaKey);
   }
@@ -1218,6 +1368,7 @@ function App(): JSX.Element {
       setEvents([]);
       setCatalogItems([]);
       setAnalyticsSnapshot(null);
+      setReminderSettings(normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS));
       setOutboxStatus({
         pending: 0,
         failed: 0,
@@ -2068,6 +2219,150 @@ function App(): JSX.Element {
             ) : null}
           </div>
           {pwaOfflineReady ? <p className="muted-text">Offline-Grundfunktionen sind bereit.</p> : null}
+        </section>
+
+        <section className="page-panel">
+          <h3>Erinnerungen</h3>
+          <form className="auth-form" onSubmit={(event) => void handleSaveReminderSettings(event)}>
+            <label className="checkbox-inline">
+              <input
+                type="checkbox"
+                checked={reminderSettings.enabled}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setReminderSettings((current) => ({
+                    ...current,
+                    enabled: checked,
+                  }));
+                }}
+              />
+              Erinnerungen aktivieren
+            </label>
+
+            <fieldset className="form-chip-fieldset">
+              <legend>Erlaubte Tage</legend>
+              <div className="chip-grid reminder-day-grid">
+                {REMINDER_WEEKDAYS.map((day) => {
+                  const isActive = reminderSettings.allowedDays.includes(day.key);
+                  return (
+                    <button
+                      key={day.key}
+                      type="button"
+                      className={isActive ? "choice-chip active" : "choice-chip"}
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        toggleReminderDay(day.key);
+                      }}
+                    >
+                      {day.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <label>
+              Zeitfenster
+              <div className="time-range-row">
+                <input
+                  type="time"
+                  value={reminderSettings.windowStart}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setReminderSettings((current) => ({
+                      ...current,
+                      windowStart: value,
+                    }));
+                  }}
+                />
+                <span>bis</span>
+                <input
+                  type="time"
+                  value={reminderSettings.windowEnd}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setReminderSettings((current) => ({
+                      ...current,
+                      windowEnd: value,
+                    }));
+                  }}
+                />
+              </div>
+            </label>
+
+            <label>
+              Frequenz pro Tag
+              <input
+                type="number"
+                min={1}
+                max={12}
+                value={reminderSettings.frequencyPerDay}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (!Number.isFinite(next)) {
+                    return;
+                  }
+                  setReminderSettings((current) => ({
+                    ...current,
+                    frequencyPerDay: clamp(Math.round(next), 1, 12),
+                  }));
+                }}
+              />
+            </label>
+
+            <label className="checkbox-inline">
+              <input
+                type="checkbox"
+                checked={reminderSettings.quietHoursEnabled}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setReminderSettings((current) => ({
+                    ...current,
+                    quietHoursEnabled: checked,
+                  }));
+                }}
+              />
+              Ruhezeit beachten
+            </label>
+
+            {reminderSettings.quietHoursEnabled ? (
+              <label>
+                Ruhezeit
+                <div className="time-range-row">
+                  <input
+                    type="time"
+                    value={reminderSettings.quietStart}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setReminderSettings((current) => ({
+                        ...current,
+                        quietStart: value,
+                      }));
+                    }}
+                  />
+                  <span>bis</span>
+                  <input
+                    type="time"
+                    value={reminderSettings.quietEnd}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setReminderSettings((current) => ({
+                        ...current,
+                        quietEnd: value,
+                      }));
+                    }}
+                  />
+                </div>
+              </label>
+            ) : null}
+
+            <button type="submit" disabled={reminderSaving}>
+              Erinnerungseinstellungen speichern
+            </button>
+          </form>
+          <p className="muted-text">
+            Erinnerungspunkte werden spaeter in zufaelligen Zeitpunkten innerhalb des Fensters geplant.
+          </p>
         </section>
 
         <section className="page-panel">

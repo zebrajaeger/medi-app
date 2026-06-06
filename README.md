@@ -17,6 +17,7 @@ Implemented foundation:
 - IndexedDB-based offline outbox foundation for pending readings and events
 - Duplicate-safe sync via `externalRef` (client UUID) for readings/events on repeated retries
 - Sync status UI in settings (pending, failed, synced-in-session, manual sync trigger)
+- Reminder settings for weekdays, active time window, frequency per day, and quiet hours
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
@@ -129,6 +130,7 @@ Geschuetzte API-Bereiche (bereits abgesichert):
 
 - `/api/health/*`
 - `/api/catalog/*`
+- `/api/reminders/*`
 - `/api/sync/*`
 - `/api/analytics/*`
 - `/api/export`

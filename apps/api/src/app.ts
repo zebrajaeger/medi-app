@@ -15,6 +15,11 @@ import {
   HealthValidationError,
   type HealthRecordServiceContract,
 } from "./services/healthRecordService.js";
+import {
+  ReminderSettingsService,
+  ReminderValidationError,
+  type ReminderSettingsPayload,
+} from "./services/reminderSettingsService.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -30,11 +35,14 @@ interface BuildAppOptions {
   logger?: FastifyBaseLogger | boolean;
   authService?: AuthService;
   healthRecordService?: HealthRecordServiceContract;
+  reminderSettingsService?: ReminderSettingsService;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const authService = options.authService ?? new AuthService(new PrismaAuthRepository(prisma));
   const healthRecordService = options.healthRecordService ?? HealthRecordService.fromPrisma(prisma);
+  const reminderSettingsService =
+    options.reminderSettingsService ?? ReminderSettingsService.fromPrisma(prisma);
   const app = Fastify({
     logger: options.logger ?? true,
   });
@@ -421,6 +429,46 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         return;
       }
       reply.send({ success: true });
+    },
+  );
+
+  app.get(
+    "/api/reminders/settings",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const settings = await reminderSettingsService.getSettings(request.authUser!.id);
+        reply.send({ settings });
+      } catch (error) {
+        if (error instanceof ReminderValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.put<{
+    Body: ReminderSettingsPayload;
+  }>(
+    "/api/reminders/settings",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const settings = await reminderSettingsService.saveSettings(request.authUser!.id, request.body);
+        reply.send({ settings });
+      } catch (error) {
+        if (error instanceof ReminderValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
     },
   );
 

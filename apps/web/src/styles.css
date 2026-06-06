@@ -469,6 +469,42 @@ h3 {
   margin-top: 0.65rem;
 }
 
+.checkbox-inline {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem !important;
+  font-weight: 600;
+}
+
+.checkbox-inline input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+}
+
+.reminder-day-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.time-range-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.time-range-row span {
+  font-size: 0.88rem;
+  color: #3c5c5a;
+  text-align: center;
+}
+
+@media (max-width: 620px) {
+  .reminder-day-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .settings-layout,
 .analytics-layout {
   display: grid;

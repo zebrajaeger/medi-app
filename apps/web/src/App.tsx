@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   createClientReference,
   getPendingOutboxEntries,
@@ -591,6 +591,17 @@ function App(): JSX.Element {
   const [newCatalogKey, setNewCatalogKey] = useState("");
   const [newCatalogLabel, setNewCatalogLabel] = useState("");
   const [newCatalogMetadata, setNewCatalogMetadata] = useState("");
+  const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraCaptureAvailable = useMemo(() => {
+    if (typeof navigator === "undefined") {
+      return false;
+    }
+    return (
+      typeof navigator.mediaDevices !== "undefined" &&
+      typeof navigator.mediaDevices.getUserMedia === "function"
+    );
+  }, []);
 
   const activeCatalogItems = useMemo(
     () => catalogItems.filter((item) => item.isActive),
@@ -1713,6 +1724,12 @@ function App(): JSX.Element {
   }
 
   function resetOcrDraft(): void {
+    if (cameraFileInputRef.current) {
+      cameraFileInputRef.current.value = "";
+    }
+    if (galleryFileInputRef.current) {
+      galleryFileInputRef.current.value = "";
+    }
     setOcrImageFileName("");
     setOcrImageDataUrl(null);
     setOcrImagePreviewUrl(null);
@@ -1722,15 +1739,18 @@ function App(): JSX.Element {
   }
 
   async function handleSelectOcrImage(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.target.files?.[0];
+    const inputElement = event.target;
+    const file = inputElement.files?.[0];
     if (!file) {
       resetOcrDraft();
+      inputElement.value = "";
       return;
     }
 
     if (!file.type.startsWith("image/")) {
       setError("Bitte ein Bild auswaehlen.");
       resetOcrDraft();
+      inputElement.value = "";
       return;
     }
 
@@ -1753,7 +1773,17 @@ function App(): JSX.Element {
     } catch {
       setError("Foto konnte nicht verarbeitet werden.");
       resetOcrDraft();
+    } finally {
+      inputElement.value = "";
     }
+  }
+
+  function handleOpenCameraPicker(): void {
+    cameraFileInputRef.current?.click();
+  }
+
+  function handleOpenFilePicker(): void {
+    galleryFileInputRef.current?.click();
   }
 
   async function handleAnalyzeReadingPhoto(): Promise<void> {
@@ -2191,19 +2221,48 @@ function App(): JSX.Element {
             <fieldset className="form-chip-fieldset ocr-fieldset">
               <legend>Foto OCR (optional)</legend>
               <p className="muted-text">
-                Foto aufnehmen, OCR ausfuehren, Werte pruefen und erst dann speichern.
+                Foto aufnehmen oder Datei waehlen, OCR ausfuehren, Werte pruefen und erst dann speichern.
               </p>
-              <label>
-                Messgeraet-Foto
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(event) => {
-                    void handleSelectOcrImage(event);
-                  }}
-                />
-              </label>
+              <div className="ocr-source-row">
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={!cameraCaptureAvailable || ocrAnalyzing || submitting}
+                  onClick={handleOpenCameraPicker}
+                >
+                  Foto aufnehmen
+                </button>
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={ocrAnalyzing || submitting}
+                  onClick={handleOpenFilePicker}
+                >
+                  Datei waehlen
+                </button>
+              </div>
+              {!cameraCaptureAvailable ? (
+                <p className="muted-text">Kamera-API nicht verfuegbar. Du kannst weiterhin Dateien auswaehlen.</p>
+              ) : null}
+              <input
+                ref={cameraFileInputRef}
+                className="ocr-file-input-hidden"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(event) => {
+                  void handleSelectOcrImage(event);
+                }}
+              />
+              <input
+                ref={galleryFileInputRef}
+                className="ocr-file-input-hidden"
+                type="file"
+                accept="image/*"
+                onChange={(event) => {
+                  void handleSelectOcrImage(event);
+                }}
+              />
               {ocrImagePreviewUrl ? (
                 <div className="ocr-preview-block">
                   <img

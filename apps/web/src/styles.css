@@ -377,6 +377,68 @@ h4.subheading {
   color: #ffffff;
 }
 
+.ocr-fieldset {
+  gap: 0.55rem;
+}
+
+.ocr-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.ocr-file-input-hidden {
+  display: none;
+}
+
+.ocr-preview-block {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ocr-preview-image {
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  background: #f7fcfb;
+}
+
+.ocr-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.ocr-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.ocr-result-grid div {
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.45rem 0.5rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ocr-result-grid span {
+  font-size: 0.82rem;
+  color: #345553;
+}
+
+.ocr-result-grid strong {
+  font-size: 1rem;
+}
+
+.ocr-warning-list {
+  display: grid;
+  gap: 0.25rem;
+}
+
 .context-fieldset {
   margin: 0;
   border: 1px solid #d0e1df;

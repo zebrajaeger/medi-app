@@ -22,7 +22,7 @@ Die OCR-Erfassung soll deshalb als assistierter Schritt kommen, aber nur mit kla
 
 ## Impact
 
-- Neue API-Endpunkte fuer OCR-Upload/Analyse (spaeter umzusetzen).
+- Neue API-Endpunkte fuer OCR-Upload/Analyse.
 - Neue Service-Schicht fuer Provider-Adapter, Validierung und Timeouts.
 - Neue UI fuer Foto-Upload, Kandidatenanzeige, manuelle Korrektur und finalen Save.
 - Erweiterte Logging-/Audit-Informationen ohne Offenlegung von API-Keys.

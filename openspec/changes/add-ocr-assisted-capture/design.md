@@ -14,7 +14,6 @@ Provider-seitig wird eine OpenAI-kompatible API bevorzugt, wobei API-Keys strikt
 
 **Non-Goals:**
 
-- Keine direkte Produktions-Implementierung in diesem Change.
 - Keine automatische Diagnose oder medizinische Empfehlung.
 - Kein Versand von API-Keys oder Provider-Details an den Browser.
 
@@ -58,4 +57,4 @@ Rollback: OCR-Feature deaktivieren (`LLM_ENABLED=false`) und OCR-Routen hinter F
 
 - Welche Bildgroesse/Dateitypen werden initial erlaubt?
 - Sollen Bilder temporaer in Object Storage liegen oder rein in-memory verarbeitet werden?
-- Welche minimale Confidence soll als "unsicher" markiert werden?
+- Confidence-Schwelle fuer Auto-Uebernahme ist aktuell auf `0.90` gesetzt und kann spaeter konfigurierbar gemacht werden.

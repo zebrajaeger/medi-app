@@ -4,13 +4,15 @@ Private, self-hosted health tracking application for recording blood pressure, p
 
 ## Current Status
 
-The project is in active implementation. The active change is:
+The project is in active implementation.
+
+Implemented OpenSpec changes:
 
 - `openspec/changes/bootstrap-health-tracker`
+- `openspec/changes/add-ocr-assisted-capture` (ein QA-Punkt bleibt offen: `tasks.md` 4.3)
 
-Prepared follow-up changes (specification only, not implemented yet):
+Prepared follow-up change (specification only, not implemented yet):
 
-- `openspec/changes/add-ocr-assisted-capture`
 - `openspec/changes/add-pattern-detection-insights`
 
 Implemented foundation:
@@ -30,6 +32,9 @@ Implemented foundation:
 - Prisma schema, migrations snapshot, required/sample seed workflow
 - Session-cookie authentication with protected API routes
 - Manual health data capture APIs and entry UI for readings plus configurable event areas
+- OCR capture flow with photo/file picker, automatic OCR run, confidence-based auto-fill, and explicit save step
+- Inline reading validation with visible reasons and disabled save button while values are invalid
+- Mobile-first OCR interaction guards (camera availability handling, in-flight lock, status feedback)
 
 Current stack:
 
@@ -83,7 +88,7 @@ For Web Push subscription setup, configure `VAPID_PUBLIC_KEY` (and later push de
 
 ### Optional: OpenAI-compatible LLM Provider (Server-side)
 
-Diese Variablen sind als Vorbereitung fuer spaetere OCR- und Pattern-Features vorgesehen.  
+Diese Variablen steuern die bereits implementierte OCR-Analyse sowie spaetere Pattern-Features.  
 Der API-Key bleibt immer serverseitig; die Web-App bekommt ihn nie.
 
 | Variable | Zweck |
@@ -99,6 +104,10 @@ Der API-Key bleibt immer serverseitig; die Web-App bekommt ihn nie.
 | `LLM_SECONDARY_VISION_MODEL` | Optionales Visionmodell des sekundaeren Providers |
 | `LLM_TIMEOUT_MS` | Request-Timeout in Millisekunden |
 | `LLM_MAX_RETRIES` | Maximale Anzahl Retry-Versuche pro Provider |
+| `API_BODY_LIMIT_BYTES` | Max. Request-Groesse fuer JSON-Uploads (z. B. OCR-Bilddaten als Data-URL) |
+| `OCR_SAVE_TEST_IMAGES` | Speichert OCR-Bilder + Metadaten als lokale Testdaten (`true`/`false`) |
+| `OCR_TEST_IMAGE_STORAGE_DIR` | Optionales Zielverzeichnis fuer OCR-Testbilder |
+| `OCR_MAX_IMAGE_BYTES` | Maximale Groesse eines OCR-Bilds in Bytes |
 
 Multi-Provider-Verhalten:
 
@@ -129,6 +138,9 @@ npm run dev
 
 API URL: `http://localhost:3001`  
 Web URL: `http://localhost:5173`
+
+Der Web-Dev-Server laeuft auf `0.0.0.0:5173`, damit Tests mit Smartphone im gleichen Netzwerk moeglich sind.
+Die API laedt Umgebungsvariablen aus der Root-`.env` (optional mit lokalen Overrides aus `apps/api/.env`).
 
 PWA files and behavior:
 
@@ -183,6 +195,7 @@ Geschuetzte API-Bereiche (bereits abgesichert):
 - `/api/catalog/*`
 - `/api/reminders/*`
 - `/api/llm/*`
+- `/api/ocr/*`
 - `/api/sync/*`
 - `/api/analytics/*`
 - `/api/export`
@@ -193,6 +206,11 @@ LLM-Testendpunkte (authentifiziert):
 - `GET /api/llm/models` listet verfuegbare Modelle aller erreichbaren konfigurierten Provider
 - `POST /api/llm/smoke` mit `{ "prompt": "..." }` fuehrt einen echten Text-Request gegen den konfigurierten Provider aus
 
+OCR-Endpunkt (authentifiziert):
+
+- `POST /api/ocr/readings/analyze` mit `{ "imageDataUrl": "...", "saveTestImage": true|false }`
+- liefert nur Kandidatenwerte zur bestaetigten Uebernahme, speichert keine Messung automatisch
+
 ## Data Entry
 
 Manuelle Erfassung ist bereits vorhanden:
@@ -200,6 +218,12 @@ Manuelle Erfassung ist bereits vorhanden:
 - Blutdruck/Puls als Reading (`/api/health/readings`)
 - Ereignisse fuer beliebige konfigurierte Bereiche (`/api/health/events`)
 - Katalogverwaltung fuer `EVENT_AREA`, `EVENT_ITEM:<areaKey>` und `CONTEXT` (`/api/catalog/items`)
+- OCR-Assistenz fuer Blutdruckfotos (`/api/ocr/readings/analyze`) mit:
+  - automatischem OCR-Start nach Foto-/Dateiauswahl
+  - automatischer Felduebernahme bei hoher Confidence
+  - "Werte uebernehmen" nur bei erkannten, noch nicht uebernommenen Werten
+  - sichtbarem OCR-Status und Schutz vor doppelten OCR-Requests
+  - inline Messwertvalidierung mit deaktiviertem Save bei ungueltigen Eingaben
 
 Die Dateneingabe nutzt aktive Katalogwerte konsistent:
 

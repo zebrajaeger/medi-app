@@ -41,3 +41,31 @@ Das System SHALL OCR-Ergebnisse als technische Extraktionshilfe darstellen und S
 #### Scenario: OCR-Ergebnis wird angezeigt
 - **WHEN** der Benutzer Kandidatenwerte sieht
 - **THEN** enthaelt die Anzeige keinen diagnostischen oder therapeutischen Rat
+
+### Requirement: OCR-Start nach Bildauswahl
+Das System SHALL die OCR-Analyse automatisch starten, sobald ein Foto aufgenommen oder eine Bilddatei ausgewaehlt wurde.
+
+#### Scenario: Bild wurde ausgewaehlt
+- **WHEN** der Benutzer ein Bild fuer OCR auswaehlt
+- **THEN** startet die OCR-Analyse ohne zusaetzlichen manuellen Startschritt
+- **AND** die UI zeigt einen klaren Laufstatus bis zur Antwort
+
+### Requirement: Auto-Uebernahme bei hoher OCR-Confidence
+Das System SHALL OCR-Werte bei hoher Confidence automatisch in die Messwertfelder uebernehmen.
+
+#### Scenario: OCR liefert hohe Confidence mit erkannten Werten
+- **WHEN** OCR fuer mindestens einen Messwert (systolisch/diastolisch/puls) eine hohe Confidence liefert
+- **THEN** werden die erkannten Werte automatisch in die Eingabefelder uebernommen
+- **AND** die Messwertquelle wird als OCR markiert
+
+#### Scenario: OCR liefert keine erkannten Werte
+- **WHEN** OCR keine konkreten Messwerte extrahieren konnte
+- **THEN** wird kein "Werte uebernehmen"-Schritt angeboten
+
+### Requirement: Sichtbare Messwertvalidierung vor Save
+Das System SHALL vor dem Speichern die Messwerte validieren und SHALL den Save-Button bei ungueltigen Werten deaktivieren.
+
+#### Scenario: Ungueltige oder fehlende Messwerte
+- **WHEN** ein Pflichtwert fehlt oder eine Plausibilitaetsregel verletzt ist
+- **THEN** zeigt die UI konkrete Validierungshinweise direkt im Formular
+- **AND** der Button "Messwert speichern" ist deaktiviert

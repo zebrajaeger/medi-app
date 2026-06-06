@@ -245,7 +245,7 @@ function createInMemoryHealthService(): HealthRecordService {
         isActive?: boolean;
         type?: string;
       };
-      orderBy: { label: "asc" | "desc" };
+      orderBy: { createdAt: "asc" | "desc" };
     }) {
       return catalogItems.filter((item) => {
         if (item.userId !== args.where.userId) {

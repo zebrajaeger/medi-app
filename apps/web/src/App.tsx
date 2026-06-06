@@ -183,17 +183,11 @@ function App(): JSX.Element {
     [activeCatalogItems],
   );
   const eventAreas = useMemo(
-    () =>
-      activeCatalogItems
-        .filter((item) => item.type === EVENT_AREA_TYPE)
-        .sort((a, b) => a.label.localeCompare(b.label)),
+    () => activeCatalogItems.filter((item) => item.type === EVENT_AREA_TYPE),
     [activeCatalogItems],
   );
   const eventItems = useMemo(
-    () =>
-      activeCatalogItems
-        .filter((item) => item.type === `${EVENT_ITEM_PREFIX}${eventAreaKey}`)
-        .sort((a, b) => a.label.localeCompare(b.label)),
+    () => activeCatalogItems.filter((item) => item.type === `${EVENT_ITEM_PREFIX}${eventAreaKey}`),
     [activeCatalogItems, eventAreaKey],
   );
   const selectedEventItem = useMemo(

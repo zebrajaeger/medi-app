@@ -158,7 +158,7 @@ interface CatalogDataStore {
   }): Promise<unknown | null>;
   findMany(args: {
     where: { userId: string; type?: CatalogType; isActive?: boolean };
-    orderBy: { label: "asc" | "desc" };
+    orderBy: { createdAt: "asc" | "desc" };
   }): Promise<unknown[]>;
   updateMany(args: {
     where: { id: string; userId: string };
@@ -392,7 +392,7 @@ export class HealthRecordService implements HealthRecordServiceContract {
         ...(type ? { type } : {}),
       },
       orderBy: {
-        label: "asc",
+        createdAt: "asc",
       },
     });
   }

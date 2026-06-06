@@ -14,24 +14,16 @@ The system SHALL allow each blood pressure reading to include contextual propert
 - **WHEN** the user selects one or more contexts while saving a reading
 - **THEN** the stored reading retains those contexts for filtering and analysis
 
-### Requirement: Medication intake event entry
-The system SHALL allow the authenticated user to record medication intake with medication type, dose, unit, time, and optional notes.
+### Requirement: Configurable event entry
+The system SHALL allow the authenticated user to record a generic event using configured event area, configured event item, numeric value, unit, time, and optional notes.
 
-#### Scenario: User records medication
-- **WHEN** the user selects a medication, dose, unit, and intake time
-- **THEN** the system stores a medication event linked to the authenticated user
-
-### Requirement: Caffeine event entry
-The system SHALL allow the authenticated user to record caffeine intake such as espresso or cup of coffee with type, quantity, time, and optional notes.
-
-#### Scenario: User records coffee intake
-- **WHEN** the user selects a caffeine type, quantity, and time
-- **THEN** the system stores a caffeine event linked to the authenticated user
+#### Scenario: User records event from configured area
+- **WHEN** the user selects an event area, an item in that area, a value option, and event time
+- **THEN** the system stores an event linked to the authenticated user
 
 ### Requirement: Extensible event entry
 The system SHALL allow additional event types to be added without requiring a new database table for every event category.
 
-#### Scenario: New event type is configured
-- **WHEN** a new event type exists in the catalog
-- **THEN** the user can record that event type with validated event-specific details
-
+#### Scenario: New event area is configured
+- **WHEN** a new event area with items and values exists in the catalog
+- **THEN** the user can record that event area without backend schema changes

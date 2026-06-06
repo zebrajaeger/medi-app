@@ -1,6 +1,6 @@
 ## Context
 
-The project starts from an empty application repository with OpenSpec already initialized. The target product is a private, self-hosted health tracking web application for one primary user. It must capture blood pressure, pulse, medications, caffeine, and later additional events, then help identify possible relationships between events and elevated blood pressure.
+The project starts from an empty application repository with OpenSpec already initialized. The target product is a private, self-hosted health tracking web application for one primary user. It must capture blood pressure, pulse, and configurable event areas (for example medication, caffeine, sport), then help identify possible relationships between events and elevated blood pressure.
 
 The application must run on a smartphone as an installable web app and eventually be deployed on a personal server through Docker Compose. The implementation preference is npm/Node.js. The user accepts username/password authentication and does not require application-level database encryption.
 
@@ -66,7 +66,7 @@ Alternatives considered:
 Database seeding SHOULD distinguish between required operational seed data and optional sample data:
 
 - required seed data: initial single user when configured, default catalogs, and any system-level lookup values
-- sample data: realistic blood pressure readings, medication events, caffeine events, contexts, and edge cases for development and manual verification
+- sample data: realistic blood pressure readings, configurable events across multiple areas, contexts, and edge cases for development and manual verification
 
 Sample data MUST be opt-in through a documented command or environment flag and MUST NOT be loaded automatically in production deployments. Sample timestamps should be generated relative to the current date or through a fixed test fixture mode so analytics can be verified consistently.
 
@@ -84,9 +84,9 @@ The initial model SHOULD separate measured readings from surrounding events:
 
 - `blood_pressure_readings`: systolic, diastolic, pulse, measured_at, posture/context, notes, source
 - `events`: type, occurred_at, payload JSONB, notes
-- `catalog_items` or typed catalog tables: medications, dose options, caffeine options, event types
+- `catalog_items`: event areas, event items scoped to an area, and context definitions
 
-Correlation-oriented analytics can then query readings together with events in configurable time windows, such as "within 4 hours after coffee" or "same day after medication".
+Correlation-oriented analytics can then query readings together with events in configurable time windows, such as "within 4 hours after a selected event area item" or "same day after a configured event".
 
 ### Treat offline capture as an outbox
 
@@ -112,7 +112,7 @@ Randomized reminders SHOULD be configured by allowed days, local time windows, a
 
 OCR SHOULD be added later as an assisted capture flow: upload or take a photo, extract candidate systolic/diastolic/pulse values, then require user confirmation before saving.
 
-Automatic pattern detection SHOULD start with transparent, explainable summaries such as "readings within N hours after caffeine averaged X higher than baseline" before any opaque model is introduced.
+Automatic pattern detection SHOULD start with transparent, explainable summaries such as "readings within N hours after event area item X averaged Y higher than baseline" before any opaque model is introduced.
 
 ### Use an OpenAI-compatible LLM provider only behind the backend
 
@@ -145,7 +145,7 @@ The system SHOULD keep image handling privacy-conscious: avoid storing original 
 
 Automatic pattern detection SHOULD be driven primarily by deterministic/statistical analysis over structured data: time-window comparisons, before/after event windows, baseline comparisons, sample counts, outlier handling, and visible assumptions. An LLM MAY be used after that to summarize findings in plain language, suggest follow-up questions, or help explain limitations.
 
-The LLM SHOULD NOT be the sole mechanism that decides whether a medication, caffeine, posture, work context, or other event is related to blood pressure changes. This avoids unverifiable conclusions and makes findings reproducible.
+The LLM SHOULD NOT be the sole mechanism that decides whether an event is related to blood pressure changes. This avoids unverifiable conclusions and makes findings reproducible.
 
 ## Risks / Trade-offs
 
@@ -174,7 +174,7 @@ Rollback for early deployment should use database migration rollback where avail
 
 ## Open Questions
 
-- Exact medication names, dose options, caffeine options, and event types will be defined when configurable catalogs are implemented.
+- Exact event areas, items, and value options will be defined in the catalog configuration.
 - The final server domain and reverse proxy setup are not yet known.
 - The exact reminder policy needs a product decision: number per day, allowed weekdays, quiet hours, and whether missed reminders should be skipped or rescheduled.
 - The concrete LLM provider, default model names, retention policy for uploaded photos, and whether local model providers should be preferred are not yet known.

@@ -1,25 +1,18 @@
 ## ADDED Requirements
 
-### Requirement: Medication catalog
-The system SHALL maintain configurable medication definitions including display name, allowed doses, and dose units.
+### Requirement: Event area catalog
+The system SHALL maintain configurable event area definitions that represent top-level categories for trackable events.
 
-#### Scenario: Medication is configured
-- **WHEN** a medication definition exists in the catalog
-- **THEN** the medication appears as an available choice during medication event entry
+#### Scenario: Event area is configured
+- **WHEN** an event area definition exists in the catalog
+- **THEN** the area appears as an available choice during event entry
 
-### Requirement: Event type catalog
-The system SHALL maintain configurable event type definitions for contexts and trackable activities.
+### Requirement: Event item catalog per area
+The system SHALL maintain configurable event item definitions per event area, including display name and allowed value/unit options.
 
-#### Scenario: Event type is configured
-- **WHEN** an event type is enabled in the catalog
-- **THEN** the event type can be selected during relevant reading or event entry workflows
-
-### Requirement: Caffeine catalog
-The system SHALL maintain configurable caffeine options such as espresso and cup of coffee.
-
-#### Scenario: Caffeine option is configured
-- **WHEN** a caffeine option exists in the catalog
-- **THEN** the option appears as an available choice during caffeine event entry
+#### Scenario: Event item is configured
+- **WHEN** an event item exists in a configured area
+- **THEN** the item appears as an available choice during event entry for that area
 
 ### Requirement: Seeded defaults
 The system SHALL support seeded default catalog data from repository configuration while allowing persisted catalog records to become the runtime source of truth.
@@ -27,4 +20,3 @@ The system SHALL support seeded default catalog data from repository configurati
 #### Scenario: Fresh environment is initialized
 - **WHEN** the application database is initialized for the first time
 - **THEN** default catalog entries are available without manual database editing
-

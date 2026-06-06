@@ -7,8 +7,8 @@ Blood pressure and pulse readings are most useful when they can be compared with
 - Define the initial architecture for a Node.js/TypeScript web application with a backend API, installable PWA frontend, PostgreSQL database, and Docker Compose deployment.
 - Introduce single-user username/password authentication for protecting all personal health data.
 - Introduce manual blood pressure and pulse entry with contextual properties such as rest, work, standing, sitting, notes, and measurement source.
-- Introduce a flexible event model for medication intake, caffeine intake, and future event types without requiring a schema change for every new category.
-- Introduce configurable catalogs for medications, doses, caffeine types, and event types.
+- Introduce a flexible event model for configurable event areas (for example medication, caffeine, sport) without requiring a schema change for every new category.
+- Introduce configurable catalogs for event areas, event items, and value/unit options.
 - Introduce reproducible sample data for development and verification without mixing it into production data by accident.
 - Introduce time-based views and analysis periods for day, week, month, and all-time evaluation.
 - Introduce an offline-capable smartphone workflow for capturing entries when the server is temporarily unreachable.
@@ -23,8 +23,8 @@ Blood pressure and pulse readings are most useful when they can be compared with
 
 - `app-foundation`: Project structure, runtime architecture, persistence choice, Docker Compose topology, and engineering quality gates.
 - `single-user-auth`: Username/password login and protection of application data and API endpoints.
-- `health-data-capture`: Manual recording of blood pressure, pulse, medication intake, caffeine intake, and extensible health-related events.
-- `configurable-catalogs`: Configuration and management of medications, doses, event types, and caffeine options.
+- `health-data-capture`: Manual recording of blood pressure, pulse, and extensible health-related events from configurable areas.
+- `configurable-catalogs`: Configuration and management of event areas, event items, value options, and contexts.
 - `health-analytics`: Time-windowed visualizations and correlation-oriented summaries across readings and events.
 - `pwa-offline-reminders`: Installable smartphone PWA behavior, offline entry capture, synchronization, and randomized reminders.
 - `advanced-insights-roadmap`: Future OCR and automatic pattern detection requirements that must be considered during the foundation design.

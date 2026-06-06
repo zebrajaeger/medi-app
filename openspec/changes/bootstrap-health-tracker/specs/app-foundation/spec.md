@@ -29,7 +29,7 @@ The system SHALL document and support PostgreSQL backup and restore using standa
 - **THEN** a restorable database backup is produced outside the transient container filesystem
 
 ### Requirement: Sample data seed
-The system SHALL provide an opt-in sample data seed that creates realistic readings, medication events, caffeine events, contexts, and analytics-relevant edge cases for development and verification.
+The system SHALL provide an opt-in sample data seed that creates realistic readings, configurable event entries, contexts, and analytics-relevant edge cases for development and verification.
 
 #### Scenario: Developer loads sample data
 - **WHEN** the developer runs the documented sample data seed command in a non-production environment

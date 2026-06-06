@@ -15,7 +15,7 @@ The system SHALL visualize systolic pressure, diastolic pressure, and pulse over
 - **THEN** the system displays the readings in a time-based visualization
 
 ### Requirement: Event overlay for correlation exploration
-The system SHALL show relevant events such as medication and caffeine near blood pressure readings to support manual correlation exploration.
+The system SHALL show configured events near blood pressure readings to support manual correlation exploration.
 
 #### Scenario: Readings and events overlap
 - **WHEN** readings and events exist in the selected period
@@ -27,4 +27,3 @@ The system SHALL calculate basic summaries for selected periods, including avera
 #### Scenario: User views period summary
 - **WHEN** the selected period contains readings
 - **THEN** the system displays summary statistics for that period
-

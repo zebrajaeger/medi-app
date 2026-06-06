@@ -13,7 +13,7 @@
 - [x] 2.1 Add Prisma with PostgreSQL connection configuration and migration workflow.
 - [x] 2.2 Create initial schema for users, sessions if needed, blood pressure readings, events, catalogs, and sync metadata.
 - [x] 2.3 Add required database seed support for the initial single user and default catalog entries.
-- [x] 2.4 Add opt-in sample data seed support for realistic readings, medication events, caffeine events, contexts, and analytics edge cases.
+- [x] 2.4 Add opt-in sample data seed support for realistic readings, configurable event-area events, contexts, and analytics edge cases.
 - [x] 2.5 Add repository/service layer tests for creating and querying readings, events, catalogs, and sample data.
 - [x] 2.6 Verify migrations, required seeds, optional sample seeds, and tests from a clean database, then commit persistence. (Schema validation, client generation, SQL migration snapshot, and seed/repository tests are verified; an end-to-end clean Postgres instance could not be started in this environment because Docker is unavailable.)
 
@@ -30,13 +30,13 @@
 - [x] 4.1 Implement API endpoints for creating, updating, listing, and deleting blood pressure readings.
 - [x] 4.2 Implement API endpoints for creating, updating, listing, and deleting health events.
 - [x] 4.3 Build mobile-first reading entry UI for systolic, diastolic, pulse, time, context, source, and notes.
-- [x] 4.4 Build medication and caffeine event entry UI using configured options.
+- [x] 4.4 Build a generic event entry UI (event area -> item -> value) using configured options.
 - [x] 4.5 Add validation and tests for valid entries, invalid values, ownership, and time handling.
 - [x] 4.6 Verify previous authentication and persistence behavior, then commit manual capture.
 
 ## 5. Configurable Catalogs
 
-- [x] 5.1 Implement persisted catalogs for medications, dose options, caffeine types, and event types.
+- [x] 5.1 Implement persisted catalogs for event areas, area items, value options, and contexts.
 - [x] 5.2 Add seed/import support from repository configuration for default catalog values.
 - [x] 5.3 Add API endpoints for listing and managing catalog entries.
 - [x] 5.4 Add settings UI for viewing and editing catalog entries.
@@ -47,7 +47,7 @@
 - [ ] 6.1 Implement period filtering for day, week, month, and all-time.
 - [ ] 6.2 Implement backend queries for readings, events, and summary statistics in selected periods.
 - [ ] 6.3 Build charts for systolic pressure, diastolic pressure, and pulse over time.
-- [ ] 6.4 Overlay or align medication and caffeine events with readings for manual comparison.
+- [ ] 6.4 Overlay or align configured events (across event areas) with readings for manual comparison.
 - [ ] 6.5 Add analytics tests for period boundaries, empty states, and summary calculations.
 - [ ] 6.6 Verify capture, catalogs, auth, and analytics together, then commit analytics MVP.
 

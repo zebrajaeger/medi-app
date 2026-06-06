@@ -753,23 +753,29 @@ function App(): JSX.Element {
             </label>
             <fieldset className="context-fieldset">
               <legend>Kontexte</legend>
-              {contextOptions.map((option) => (
-                <label className="checkbox-row" key={option.id}>
-                  <input
-                    type="checkbox"
-                    checked={readingContextKeys.includes(option.key)}
-                    onChange={(event) => {
-                      setReadingContextKeys((current) => {
-                        if (event.target.checked) {
-                          return current.includes(option.key) ? current : [...current, option.key];
-                        }
-                        return current.filter((entry) => entry !== option.key);
-                      });
-                    }}
-                  />
-                  <span>{option.label}</span>
-                </label>
-              ))}
+              <div className="context-tag-grid">
+                {contextOptions.map((option) => {
+                  const isActive = readingContextKeys.includes(option.key);
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className={isActive ? "context-tag active" : "context-tag"}
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setReadingContextKeys((current) => {
+                          if (current.includes(option.key)) {
+                            return current.filter((entry) => entry !== option.key);
+                          }
+                          return [...current, option.key];
+                        });
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
               {!contextOptions.length ? <p className="muted-text">Keine Kontexte aktiv.</p> : null}
             </fieldset>
             <label>

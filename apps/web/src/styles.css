@@ -338,16 +338,28 @@ h3 {
   font-weight: 600;
 }
 
-.checkbox-row {
-  display: flex !important;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 500 !important;
+.context-tag-grid {
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
 }
 
-.checkbox-row input {
-  width: 1rem;
-  height: 1rem;
+.context-tag {
+  border: 1px solid #9dbdb9;
+  background: #f4fbfa;
+  color: #173232;
+  border-radius: 999px;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.75rem;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.context-tag.active {
+  border-color: #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
 }
 
 .data-list {

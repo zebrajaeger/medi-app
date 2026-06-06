@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import {
   createClientReference,
   getPendingOutboxEntries,
@@ -118,6 +118,37 @@ type ReminderScheduleResponse = {
   items: ReminderScheduleItem[];
 };
 
+type OcrReadingAnalysis = {
+  confirmationRequired: true;
+  reading: {
+    systolic: number | null;
+    diastolic: number | null;
+    pulse: number | null;
+    confidence: number | null;
+    ambiguities: string[];
+    qualityWarnings: string[];
+    rawText: string | null;
+  };
+  llm: {
+    model: string;
+    providerName: string;
+    latencyMs: number;
+    attempts: number;
+  };
+  savedImage: {
+    fileName: string;
+    metadataFileName: string;
+    relativeDirectory: string;
+    byteSize: number;
+    mimeType: string;
+    createdAt: string;
+  } | null;
+};
+
+type OcrAnalyzeResponse = {
+  analysis: OcrReadingAnalysis;
+};
+
 type ReminderNotificationState =
   | "checking"
   | "active"
@@ -150,7 +181,30 @@ type BeforeInstallPromptEvent = Event & {
   }>;
 };
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
+function resolveApiBaseUrl(): string {
+  const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
+  const fallbackBase = `http://${window.location.hostname}:3001`;
+
+  if (!configuredBase) {
+    return fallbackBase;
+  }
+
+  try {
+    const parsed = new URL(configuredBase);
+    if (
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1"
+    ) {
+      parsed.hostname = window.location.hostname;
+    }
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return configuredBase.replace(/\/+$/u, "");
+  }
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
 const EVENT_ITEM_PREFIX = "EVENT_ITEM:";
@@ -268,6 +322,71 @@ function average(values: number[]): number {
 
 function sanitizeShortNumericInput(value: string): string {
   return value.replace(/\D/g, "").slice(0, 3);
+}
+
+function dataUrlByteSize(dataUrl: string): number {
+  const marker = ";base64,";
+  const index = dataUrl.indexOf(marker);
+  if (index < 0) {
+    return 0;
+  }
+  const base64 = dataUrl.slice(index + marker.length);
+  return Math.floor((base64.length * 3) / 4);
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+        return;
+      }
+      reject(new Error("Datei konnte nicht gelesen werden."));
+    };
+    reader.onerror = () => {
+      reject(new Error("Datei konnte nicht gelesen werden."));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Bild konnte nicht verarbeitet werden."));
+    image.src = dataUrl;
+  });
+}
+
+async function optimizeImageForOcr(file: File): Promise<string> {
+  const originalDataUrl = await readFileAsDataUrl(file);
+  if (dataUrlByteSize(originalDataUrl) <= 900_000) {
+    return originalDataUrl;
+  }
+
+  const image = await loadImageElement(originalDataUrl);
+  const maxEdge = 1400;
+  const longestEdge = Math.max(image.width, image.height);
+  const scale = longestEdge > maxEdge ? maxEdge / longestEdge : 1;
+  const targetWidth = Math.max(1, Math.round(image.width * scale));
+  const targetHeight = Math.max(1, Math.round(image.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    return originalDataUrl;
+  }
+
+  context.drawImage(image, 0, 0, targetWidth, targetHeight);
+  const optimizedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  if (!optimizedDataUrl || dataUrlByteSize(optimizedDataUrl) <= 0) {
+    return originalDataUrl;
+  }
+  return optimizedDataUrl;
 }
 
 function getLocalNowDateTimeValue(): string {
@@ -427,9 +546,16 @@ function App(): JSX.Element {
   const [readingSystolic, setReadingSystolic] = useState("130");
   const [readingDiastolic, setReadingDiastolic] = useState("85");
   const [readingPulse, setReadingPulse] = useState("72");
+  const [readingSource, setReadingSource] = useState<"MANUAL" | "OCR">("MANUAL");
   const [readingMeasuredAt, setReadingMeasuredAt] = useState(getLocalNowDateTimeValue());
   const [readingContextKeys, setReadingContextKeys] = useState<string[]>([]);
   const [readingNotes, setReadingNotes] = useState("");
+  const [ocrImageFileName, setOcrImageFileName] = useState("");
+  const [ocrImageDataUrl, setOcrImageDataUrl] = useState<string | null>(null);
+  const [ocrImagePreviewUrl, setOcrImagePreviewUrl] = useState<string | null>(null);
+  const [ocrSaveTestImage, setOcrSaveTestImage] = useState(true);
+  const [ocrAnalyzing, setOcrAnalyzing] = useState(false);
+  const [ocrAnalysis, setOcrAnalysis] = useState<OcrReadingAnalysis | null>(null);
   const [eventAreaKey, setEventAreaKey] = useState("");
   const [eventItemKey, setEventItemKey] = useState("");
   const [eventValue, setEventValue] = useState("1");
@@ -1586,6 +1712,119 @@ function App(): JSX.Element {
     }
   }
 
+  function resetOcrDraft(): void {
+    setOcrImageFileName("");
+    setOcrImageDataUrl(null);
+    setOcrImagePreviewUrl(null);
+    setOcrAnalysis(null);
+    setOcrAnalyzing(false);
+    setReadingSource("MANUAL");
+  }
+
+  async function handleSelectOcrImage(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.target.files?.[0];
+    if (!file) {
+      resetOcrDraft();
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      setError("Bitte ein Bild auswaehlen.");
+      resetOcrDraft();
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+
+    try {
+      const optimizedDataUrl = await optimizeImageForOcr(file);
+      if (dataUrlByteSize(optimizedDataUrl) > 5_500_000) {
+        setError("Bild ist zu gross. Bitte ein kleineres Foto aufnehmen.");
+        resetOcrDraft();
+        return;
+      }
+
+      setOcrImageFileName(file.name || "Kameraaufnahme");
+      setOcrImageDataUrl(optimizedDataUrl);
+      setOcrImagePreviewUrl(optimizedDataUrl);
+      setOcrAnalysis(null);
+      setNotice("Foto bereit. Starte OCR mit dem Button darunter.");
+    } catch {
+      setError("Foto konnte nicht verarbeitet werden.");
+      resetOcrDraft();
+    }
+  }
+
+  async function handleAnalyzeReadingPhoto(): Promise<void> {
+    if (!ocrImageDataUrl) {
+      setError("Bitte zuerst ein Foto auswaehlen.");
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+    setOcrAnalyzing(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/ocr/readings/analyze`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          imageDataUrl: ocrImageDataUrl,
+          saveTestImage: ocrSaveTestImage,
+        }),
+      });
+
+      if (!response.ok) {
+        const apiMessage = await readApiErrorMessage(response);
+        setError(apiMessage ?? "OCR-Auswertung fehlgeschlagen.");
+        return;
+      }
+
+      const payload = (await response.json()) as OcrAnalyzeResponse;
+      setOcrAnalysis(payload.analysis);
+
+      if (payload.analysis.savedImage) {
+        setNotice(`OCR abgeschlossen. Testbild gespeichert: ${payload.analysis.savedImage.fileName}`);
+      } else {
+        setNotice("OCR abgeschlossen. Bitte Werte pruefen und uebernehmen.");
+      }
+    } catch {
+      setError("OCR-Auswertung fehlgeschlagen.");
+    } finally {
+      setOcrAnalyzing(false);
+    }
+  }
+
+  function handleApplyOcrCandidates(): void {
+    if (!ocrAnalysis) {
+      return;
+    }
+
+    const { systolic, diastolic, pulse } = ocrAnalysis.reading;
+    if (systolic === null && diastolic === null && pulse === null) {
+      setError("Keine auswertbaren OCR-Werte gefunden. Bitte Werte manuell eingeben.");
+      return;
+    }
+
+    if (systolic !== null) {
+      setReadingSystolic(String(systolic));
+    }
+    if (diastolic !== null) {
+      setReadingDiastolic(String(diastolic));
+    }
+    if (pulse !== null) {
+      setReadingPulse(String(pulse));
+    }
+
+    setReadingSource("OCR");
+    setNotice("OCR-Werte uebernommen. Bitte kurz pruefen und dann speichern.");
+  }
+
   async function handleLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setSubmitting(true);
@@ -1647,6 +1886,7 @@ function App(): JSX.Element {
         total: 0,
         lastSyncAt: null,
       });
+      resetOcrDraft();
       setCurrentPage("capture");
       setCaptureView("overview");
       setMenuOpen(false);
@@ -1668,7 +1908,7 @@ function App(): JSX.Element {
       measuredAt: toIsoDateTimeValue(readingMeasuredAt),
       contexts: readingContextKeys,
       notes: readingNotes || undefined,
-      source: "MANUAL",
+      source: readingSource,
       externalRef: createClientReference("reading"),
     };
 
@@ -1680,6 +1920,7 @@ function App(): JSX.Element {
       }
 
       setReadingNotes("");
+      resetOcrDraft();
       setCaptureView("overview");
       setNotice("Keine Verbindung: Messwert wurde lokal gespeichert und fuer Sync vorgemerkt.");
       await refreshOutboxStatus();
@@ -1707,6 +1948,7 @@ function App(): JSX.Element {
       }
 
       setReadingNotes("");
+      resetOcrDraft();
       setCaptureView("overview");
       await loadHealthData();
     } catch {
@@ -1930,6 +2172,98 @@ function App(): JSX.Element {
                 </button>
               </div>
             </label>
+            <fieldset className="form-chip-fieldset ocr-fieldset">
+              <legend>Foto OCR (optional)</legend>
+              <p className="muted-text">
+                Foto aufnehmen, OCR ausfuehren, Werte pruefen und erst dann speichern.
+              </p>
+              <label>
+                Messgeraet-Foto
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(event) => {
+                    void handleSelectOcrImage(event);
+                  }}
+                />
+              </label>
+              {ocrImagePreviewUrl ? (
+                <div className="ocr-preview-block">
+                  <img
+                    src={ocrImagePreviewUrl}
+                    alt="Vorschau Messgeraet"
+                    className="ocr-preview-image"
+                  />
+                  <p className="muted-text">Datei: {ocrImageFileName || "Kameraaufnahme"}</p>
+                </div>
+              ) : null}
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={ocrSaveTestImage}
+                  onChange={(event) => {
+                    setOcrSaveTestImage(event.target.checked);
+                  }}
+                />
+                Foto als Testdaten speichern
+              </label>
+              <div className="ocr-action-row">
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={!ocrImageDataUrl || ocrAnalyzing || submitting}
+                  onClick={() => {
+                    void handleAnalyzeReadingPhoto();
+                  }}
+                >
+                  {ocrAnalyzing ? "OCR laeuft ..." : "OCR ausfuehren"}
+                </button>
+                {ocrAnalysis ? (
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    onClick={handleApplyOcrCandidates}
+                    disabled={submitting}
+                  >
+                    Werte uebernehmen
+                  </button>
+                ) : null}
+              </div>
+              {ocrAnalysis ? (
+                <div className="ocr-result-grid">
+                  <div>
+                    <span>Syst.</span>
+                    <strong>{ocrAnalysis.reading.systolic ?? "-"}</strong>
+                  </div>
+                  <div>
+                    <span>Diast.</span>
+                    <strong>{ocrAnalysis.reading.diastolic ?? "-"}</strong>
+                  </div>
+                  <div>
+                    <span>Puls</span>
+                    <strong>{ocrAnalysis.reading.pulse ?? "-"}</strong>
+                  </div>
+                </div>
+              ) : null}
+              {ocrAnalysis?.reading.confidence !== null ? (
+                <p className="muted-text">
+                  Confidence: {Math.round((ocrAnalysis?.reading.confidence ?? 0) * 100)}%
+                </p>
+              ) : null}
+              {ocrAnalysis?.reading.qualityWarnings.length ? (
+                <div className="ocr-warning-list">
+                  {ocrAnalysis.reading.qualityWarnings.map((warning) => (
+                    <p key={warning} className="muted-text">
+                      {warning}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {ocrAnalysis?.savedImage ? (
+                <p className="muted-text">Gespeichert: {ocrAnalysis.savedImage.fileName}</p>
+              ) : null}
+            </fieldset>
             <div className="vitals-grid">
               <label className="vital-field">
                 <span className="vital-label" title="Systolisch">
@@ -2010,6 +2344,7 @@ function App(): JSX.Element {
                 }}
               />
             </label>
+            <p className="muted-text">Quelle fuer diesen Messwert: {readingSource === "OCR" ? "OCR" : "MANUELL"}</p>
             <button type="submit" disabled={submitting}>
               Messwert speichern
             </button>

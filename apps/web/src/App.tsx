@@ -686,7 +686,9 @@ function App(): JSX.Element {
           <form className="auth-form" onSubmit={(event) => void handleCreateReading(event)}>
             <div className="vitals-grid">
               <label className="vital-field">
-                Systolisch
+                <span className="vital-label" title="Systolisch">
+                  Syst.
+                </span>
                 <input
                   inputMode="numeric"
                   pattern="[0-9]*"
@@ -698,7 +700,9 @@ function App(): JSX.Element {
                 />
               </label>
               <label className="vital-field">
-                Diastolisch
+                <span className="vital-label" title="Diastolisch">
+                  Diast.
+                </span>
                 <input
                   inputMode="numeric"
                   pattern="[0-9]*"
@@ -710,7 +714,9 @@ function App(): JSX.Element {
                 />
               </label>
               <label className="vital-field">
-                Puls
+                <span className="vital-label" title="Puls">
+                  Puls
+                </span>
                 <input
                   inputMode="numeric"
                   pattern="[0-9]*"

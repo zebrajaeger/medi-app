@@ -8,6 +8,11 @@ The project is in active implementation. The active change is:
 
 - `openspec/changes/bootstrap-health-tracker`
 
+Prepared follow-up changes (specification only, not implemented yet):
+
+- `openspec/changes/add-ocr-assisted-capture`
+- `openspec/changes/add-pattern-detection-insights`
+
 Implemented foundation:
 
 - npm workspaces with `apps/api`, `apps/web`, and `packages/shared`

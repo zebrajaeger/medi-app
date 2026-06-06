@@ -72,10 +72,10 @@
 
 ## 9. Advanced Insight Follow-up Changes
 
-- [ ] 9.1 Create a dedicated OpenSpec change for OCR-assisted reading capture before implementation.
-- [ ] 9.2 Create a dedicated OpenSpec change for automatic pattern detection before implementation.
-- [ ] 9.3 Define an OpenAI-compatible LLM provider abstraction before implementing OCR or LLM-assisted explanations.
-- [ ] 9.4 Define privacy, UX confirmation, provider disablement, and medical-disclaimer requirements for both follow-up changes.
-- [ ] 9.5 Ensure OCR uses LLM output only as user-confirmed candidate values.
-- [ ] 9.6 Ensure pattern detection uses deterministic/statistical calculations first and LLMs only for optional explanation.
-- [ ] 9.7 Keep the MVP codebase ready for these extensions without implementing them prematurely.
+- [x] 9.1 Create a dedicated OpenSpec change for OCR-assisted reading capture before implementation. (`openspec/changes/add-ocr-assisted-capture`)
+- [x] 9.2 Create a dedicated OpenSpec change for automatic pattern detection before implementation. (`openspec/changes/add-pattern-detection-insights`)
+- [x] 9.3 Define an OpenAI-compatible LLM provider abstraction before implementing OCR or LLM-assisted explanations. (Defined in `add-ocr-assisted-capture/specs/llm-provider-adapter/spec.md` and env docs.)
+- [x] 9.4 Define privacy, UX confirmation, provider disablement, and medical-disclaimer requirements for both follow-up changes. (Defined in both follow-up specs/design docs.)
+- [x] 9.5 Ensure OCR uses LLM output only as user-confirmed candidate values. (Specified in `add-ocr-assisted-capture/specs/ocr-assisted-capture/spec.md`.)
+- [x] 9.6 Ensure pattern detection uses deterministic/statistical calculations first and LLMs only for optional explanation. (Specified in `add-pattern-detection-insights/specs/pattern-detection-insights/spec.md`.)
+- [x] 9.7 Keep the MVP codebase ready for these extensions without implementing them prematurely. (No OCR/pattern runtime code was introduced in MVP modules.)

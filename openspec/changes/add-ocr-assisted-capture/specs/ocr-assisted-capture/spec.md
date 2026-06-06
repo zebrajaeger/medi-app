@@ -1,0 +1,43 @@
+## ADDED Requirements
+
+### Requirement: OCR liefert nur Kandidatenwerte
+Das System SHALL aus einem Bild eines Blutdruckmessgeraets nur Kandidatenwerte ableiten und diese als unverbindliche Vorschlaege behandeln.
+
+#### Scenario: OCR analysiert ein Foto
+- **WHEN** ein authentifizierter Benutzer ein Foto zur OCR-Analyse hochlaedt
+- **THEN** liefert das System Kandidaten fuer systolisch, diastolisch und Puls inklusive Unsicherheits-/Ambiguitaetsinformationen
+
+### Requirement: Nutzerbestaetigung vor Persistenz
+Das System SHALL keinen OCR-Wert in `blood_pressure_readings` persistieren, bevor der Benutzer die vorgeschlagenen Werte bestaetigt oder korrigiert und aktiv speichert.
+
+#### Scenario: OCR Kandidat liegt vor
+- **WHEN** OCR-Kandidaten angezeigt werden
+- **THEN** muss der Benutzer die Werte vor dem finalen Speichern bestaetigen oder korrigieren
+
+### Requirement: OpenAI-kompatibler Provider-Adapter
+Das System SHALL OCR- und spaetere Erklaerungsanfragen ueber eine serverseitige OpenAI-kompatible Provider-Abstraktion ausfuehren und die Konfiguration aus Environment-Variablen beziehen.
+
+#### Scenario: Provider ist konfiguriert
+- **WHEN** `LLM_ENABLED=true` und die Provider-Variablen gesetzt sind
+- **THEN** verwendet der Server den konfigurierten Provider mit `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_VISION_MODEL`, `LLM_TIMEOUT_MS` und `LLM_MAX_RETRIES`
+
+### Requirement: Provider-Disablement und Fallback
+Das System SHALL bei deaktiviertem oder nicht verfuegbarem Provider die bestehende manuelle Erfassung unveraendert weiter unterstuetzen.
+
+#### Scenario: Provider nicht verfuegbar
+- **WHEN** der Provider deaktiviert, fehlkonfiguriert oder nicht erreichbar ist
+- **THEN** meldet die App OCR als nicht verfuegbar und die manuelle Datenerfassung bleibt funktionsfaehig
+
+### Requirement: Datenschutz fuer Bildverarbeitung
+Das System SHALL hochgeladene Bilder standardmaessig nicht dauerhaft speichern und nur die fuer den OCR-Flow erforderlichen Metadaten verarbeiten.
+
+#### Scenario: OCR-Verarbeitung abgeschlossen
+- **WHEN** die OCR-Antwort erstellt wurde
+- **THEN** wird das Originalbild ohne explizite Retention-Einstellung verworfen
+
+### Requirement: Keine medizinische Diagnose
+Das System SHALL OCR-Ergebnisse als technische Extraktionshilfe darstellen und SHALL NOT daraus medizinische Diagnose- oder Behandlungsaussagen ableiten.
+
+#### Scenario: OCR-Ergebnis wird angezeigt
+- **WHEN** der Benutzer Kandidatenwerte sieht
+- **THEN** enthaelt die Anzeige keinen diagnostischen oder therapeutischen Rat

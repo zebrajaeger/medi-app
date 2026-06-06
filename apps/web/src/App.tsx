@@ -594,13 +594,22 @@ function App(): JSX.Element {
   const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraCaptureAvailable = useMemo(() => {
-    if (typeof navigator === "undefined") {
+    if (typeof navigator === "undefined" || typeof window === "undefined" || typeof document === "undefined") {
       return false;
     }
-    return (
+    const hasMediaDevices =
       typeof navigator.mediaDevices !== "undefined" &&
-      typeof navigator.mediaDevices.getUserMedia === "function"
+      typeof navigator.mediaDevices.getUserMedia === "function";
+    const captureSupported = "capture" in document.createElement("input");
+    const userAgentMobile = /Android|iPhone|iPad|iPod|Mobile|Windows Phone|IEMobile/iu.test(
+      navigator.userAgent,
     );
+    const hasCoarsePointer =
+      typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)").matches : false;
+    const userAgentData = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData;
+    const mobileDevice = userAgentData?.mobile === true || userAgentMobile || hasCoarsePointer;
+
+    return hasMediaDevices && captureSupported && mobileDevice;
   }, []);
 
   const activeCatalogItems = useMemo(

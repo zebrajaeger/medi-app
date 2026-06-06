@@ -30,6 +30,14 @@ import {
   ReminderScheduleService,
   type ReminderScheduleItem,
 } from "./services/reminderScheduleService.js";
+import {
+  LlmProviderConfigError,
+  LlmProviderDisabledError,
+  LlmProviderService,
+  LlmProviderUpstreamError,
+  LlmProviderValidationError,
+  type LlmProviderServiceContract,
+} from "./services/llmProviderService.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -48,6 +56,7 @@ interface BuildAppOptions {
   reminderSettingsService?: ReminderSettingsServiceContract;
   reminderPushService?: ReminderPushServiceContract;
   reminderScheduleService?: ReminderScheduleServiceContract;
+  llmProviderService?: LlmProviderServiceContract;
 }
 
 interface ReminderSettingsServiceContract {
@@ -76,6 +85,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     options.reminderSettingsService ?? ReminderSettingsService.fromPrisma(prisma);
   const reminderPushService = options.reminderPushService ?? ReminderPushService.fromPrisma(prisma);
   const reminderScheduleService = options.reminderScheduleService ?? new ReminderScheduleService();
+  const llmProviderService = options.llmProviderService ?? LlmProviderService.fromEnvironment();
   const app = Fastify({
     logger: options.logger ?? true,
   });
@@ -167,6 +177,60 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return {
         user: request.authUser,
       };
+    },
+  );
+
+  app.get(
+    "/api/llm/status",
+    {
+      preHandler: app.authenticate,
+    },
+    async (_request, reply) => {
+      reply.send(llmProviderService.getStatus());
+    },
+  );
+
+  app.post<{
+    Body: {
+      prompt?: string;
+      systemPrompt?: string;
+    };
+  }>(
+    "/api/llm/smoke",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const prompt = request.body?.prompt?.trim() || "Antworte nur mit OK.";
+        const systemPrompt = request.body?.systemPrompt?.trim() || undefined;
+        const result = await llmProviderService.requestText(prompt, { systemPrompt });
+        reply.send({ result });
+      } catch (error) {
+        if (
+          error instanceof LlmProviderDisabledError ||
+          error instanceof LlmProviderConfigError ||
+          error instanceof LlmProviderValidationError
+        ) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        if (error instanceof LlmProviderUpstreamError) {
+          request.log.warn(
+            {
+              llmError: {
+                message: error.message,
+                statusCode: error.statusCode ?? null,
+                retryable: error.retryable,
+              },
+            },
+            "LLM upstream request failed",
+          );
+          reply.status(502).send({ message: "LLM-Provider derzeit nicht erreichbar oder zu langsam." });
+          return;
+        }
+        throw error;
+      }
     },
   );
 

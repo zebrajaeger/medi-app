@@ -1,8 +1,8 @@
 ## 1. Provider Adapter
 
-- [ ] 1.1 Implementiere einen serverseitigen OpenAI-kompatiblen Adapter mit `text`- und `vision`-Requests.
-- [ ] 1.2 Implementiere Konfigurationsvalidierung fuer `LLM_*` Variablen (enabled, base URL, key, model, timeout, retries).
-- [ ] 1.3 Implementiere sanitisiertes Fehler-/Timeout-Handling mit nachvollziehbaren Server-Logs ohne Secrets.
+- [x] 1.1 Implementiere einen serverseitigen OpenAI-kompatiblen Adapter mit `text`- und `vision`-Requests.
+- [x] 1.2 Implementiere Konfigurationsvalidierung fuer `LLM_*` Variablen (enabled, base URL, key, model, timeout, retries).
+- [x] 1.3 Implementiere sanitisiertes Fehler-/Timeout-Handling mit nachvollziehbaren Server-Logs ohne Secrets.
 
 ## 2. OCR API und Validierung
 

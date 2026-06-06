@@ -96,6 +96,14 @@ Der API-Key bleibt immer serverseitig; die Web-App bekommt ihn nie.
 | `LLM_TIMEOUT_MS` | Request-Timeout in Millisekunden |
 | `LLM_MAX_RETRIES` | Maximale Anzahl Retry-Versuche pro Request |
 
+Kompatibilitaets-Fallbacks fuer Ollama/OpenAI-kompatible Setups:
+
+- `OLLAMA_CLOUD_KEY` oder `OLLAMA_API_KEY` als Alternative zu `LLM_API_KEY`
+- `OLLAMA_BASE_URL` als Alternative zu `LLM_API_BASE_URL`
+- `OLLAMA_MODEL` als Alternative zu `LLM_TEXT_MODEL`
+
+Bei langsamen Provider-Antworten (z. B. Ollama Cloud) erhoehe `LLM_TIMEOUT_MS` (z. B. `60000`) und ggf. `LLM_MAX_RETRIES`.
+
 Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.  
 Das Format unterstuetzt beliebige `eventAreas` mit `items` und `values`.
 Optional kann ein anderer Pfad ueber `CATALOG_CONFIG_PATH` gesetzt werden.
@@ -169,9 +177,15 @@ Geschuetzte API-Bereiche (bereits abgesichert):
 - `/api/health/*`
 - `/api/catalog/*`
 - `/api/reminders/*`
+- `/api/llm/*`
 - `/api/sync/*`
 - `/api/analytics/*`
 - `/api/export`
+
+LLM-Testendpunkte (authentifiziert):
+
+- `GET /api/llm/status` gibt Aktivierungs-/Konfigurationsstatus zurueck
+- `POST /api/llm/smoke` mit `{ "prompt": "..." }` fuehrt einen echten Text-Request gegen den konfigurierten Provider aus
 
 ## Data Entry
 

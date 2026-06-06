@@ -150,6 +150,10 @@ function sanitizeShortNumericInput(value: string): string {
   return value.replace(/\D/g, "").slice(0, 3);
 }
 
+function getLocalNowDateTimeValue(): string {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function App(): JSX.Element {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,9 +170,7 @@ function App(): JSX.Element {
   const [readingSystolic, setReadingSystolic] = useState("130");
   const [readingDiastolic, setReadingDiastolic] = useState("85");
   const [readingPulse, setReadingPulse] = useState("72");
-  const [readingMeasuredAt, setReadingMeasuredAt] = useState(
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
-  );
+  const [readingMeasuredAt, setReadingMeasuredAt] = useState(getLocalNowDateTimeValue());
   const [readingContextKeys, setReadingContextKeys] = useState<string[]>([]);
   const [readingNotes, setReadingNotes] = useState("");
   const [medicationKey, setMedicationKey] = useState("");
@@ -730,13 +732,24 @@ function App(): JSX.Element {
             </div>
             <label>
               Zeitpunkt
-              <input
-                type="datetime-local"
-                value={readingMeasuredAt}
-                onChange={(value) => {
-                  setReadingMeasuredAt(value.target.value);
-                }}
-              />
+              <div className="datetime-input-row">
+                <input
+                  type="datetime-local"
+                  value={readingMeasuredAt}
+                  onChange={(value) => {
+                    setReadingMeasuredAt(value.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button-secondary datetime-now-button"
+                  onClick={() => {
+                    setReadingMeasuredAt(getLocalNowDateTimeValue());
+                  }}
+                >
+                  Jetzt
+                </button>
+              </div>
             </label>
             <fieldset className="context-fieldset">
               <legend>Kontexte</legend>

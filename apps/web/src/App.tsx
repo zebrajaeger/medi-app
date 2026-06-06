@@ -706,6 +706,27 @@ function App(): JSX.Element {
             </button>
           </div>
           <form className="auth-form" onSubmit={(event) => void handleCreateReading(event)}>
+            <label>
+              Zeitpunkt
+              <div className="datetime-input-row">
+                <input
+                  type="datetime-local"
+                  value={readingMeasuredAt}
+                  onChange={(value) => {
+                    setReadingMeasuredAt(value.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button-secondary datetime-now-button"
+                  onClick={() => {
+                    setReadingMeasuredAt(getLocalNowDateTimeValue());
+                  }}
+                >
+                  Jetzt
+                </button>
+              </div>
+            </label>
             <div className="vitals-grid">
               <label className="vital-field">
                 <span className="vital-label" title="Systolisch">
@@ -750,27 +771,6 @@ function App(): JSX.Element {
                 />
               </label>
             </div>
-            <label>
-              Zeitpunkt
-              <div className="datetime-input-row">
-                <input
-                  type="datetime-local"
-                  value={readingMeasuredAt}
-                  onChange={(value) => {
-                    setReadingMeasuredAt(value.target.value);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="button-secondary datetime-now-button"
-                  onClick={() => {
-                    setReadingMeasuredAt(getLocalNowDateTimeValue());
-                  }}
-                >
-                  Jetzt
-                </button>
-              </div>
-            </label>
             <fieldset className="context-fieldset">
               <legend>Kontexte</legend>
               <div className="context-tag-grid">
@@ -825,6 +825,27 @@ function App(): JSX.Element {
             </button>
           </div>
           <form className="auth-form" onSubmit={(event) => void handleCreateMedicationEvent(event)}>
+            <label>
+              Zeitpunkt
+              <div className="datetime-input-row">
+                <input
+                  type="datetime-local"
+                  value={medicationOccurredAt}
+                  onChange={(value) => {
+                    setMedicationOccurredAt(value.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button-secondary datetime-now-button"
+                  onClick={() => {
+                    setMedicationOccurredAt(getLocalNowDateTimeValue());
+                  }}
+                >
+                  Jetzt
+                </button>
+              </div>
+            </label>
             <fieldset className="form-chip-fieldset">
               <legend>Medikament</legend>
               <div className="chip-grid medication-chip-grid">
@@ -895,27 +916,6 @@ function App(): JSX.Element {
                 </label>
               </>
             )}
-            <label>
-              Zeitpunkt
-              <div className="datetime-input-row">
-                <input
-                  type="datetime-local"
-                  value={medicationOccurredAt}
-                  onChange={(value) => {
-                    setMedicationOccurredAt(value.target.value);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="button-secondary datetime-now-button"
-                  onClick={() => {
-                    setMedicationOccurredAt(getLocalNowDateTimeValue());
-                  }}
-                >
-                  Jetzt
-                </button>
-              </div>
-            </label>
             <button type="submit" disabled={submitting || !medications.length}>
               Medikament speichern
             </button>
@@ -934,6 +934,27 @@ function App(): JSX.Element {
             </button>
           </div>
           <form className="auth-form" onSubmit={(event) => void handleCreateCaffeineEvent(event)}>
+            <label>
+              Zeitpunkt
+              <div className="datetime-input-row">
+                <input
+                  type="datetime-local"
+                  value={caffeineOccurredAt}
+                  onChange={(value) => {
+                    setCaffeineOccurredAt(value.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button-secondary datetime-now-button"
+                  onClick={() => {
+                    setCaffeineOccurredAt(getLocalNowDateTimeValue());
+                  }}
+                >
+                  Jetzt
+                </button>
+              </div>
+            </label>
             <label>
               Art
               <select
@@ -974,27 +995,6 @@ function App(): JSX.Element {
                   setCaffeineUnit(event.target.value);
                 }}
               />
-            </label>
-            <label>
-              Zeitpunkt
-              <div className="datetime-input-row">
-                <input
-                  type="datetime-local"
-                  value={caffeineOccurredAt}
-                  onChange={(value) => {
-                    setCaffeineOccurredAt(value.target.value);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="button-secondary datetime-now-button"
-                  onClick={() => {
-                    setCaffeineOccurredAt(getLocalNowDateTimeValue());
-                  }}
-                >
-                  Jetzt
-                </button>
-              </div>
             </label>
             <button type="submit" disabled={submitting || !caffeineOptions.length}>
               Koffein speichern

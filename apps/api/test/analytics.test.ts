@@ -6,7 +6,10 @@ import type {
 } from "../src/repositories/authRepository.js";
 import { buildApp } from "../src/app.js";
 import { AuthService } from "../src/services/authService.js";
-import type { HealthRecordServiceContract } from "../src/services/healthRecordService.js";
+import {
+  HealthValidationError,
+  type HealthRecordServiceContract,
+} from "../src/services/healthRecordService.js";
 import { hashPassword } from "../src/services/passwordService.js";
 
 function createInMemoryAuthRepository(initialUser: AuthUserRecord): AuthRepository {
@@ -95,6 +98,9 @@ describe("Analytics routes", () => {
         return true;
       },
       async getAnalytics(_userId, options) {
+        if (options?.period === "year") {
+          throw new HealthValidationError("Invalid analytics period");
+        }
         const period = options?.period === "month" ? "month" : "week";
         return {
           period,
@@ -153,6 +159,18 @@ describe("Analytics routes", () => {
       summary: {
         period: "month",
       },
+    });
+
+    const invalidResponse = await app.inject({
+      method: "GET",
+      url: "/api/analytics/summary?period=year",
+      headers: {
+        cookie: cookieHeader ?? "",
+      },
+    });
+    expect(invalidResponse.statusCode).toBe(400);
+    expect(invalidResponse.json()).toMatchObject({
+      message: "Invalid analytics period",
     });
 
     await app.close();

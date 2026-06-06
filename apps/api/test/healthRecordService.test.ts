@@ -436,4 +436,91 @@ describe("HealthRecordService", () => {
     expect(dayAnalytics.summary.minSystolic).toBe(150);
     expect(dayAnalytics.summary.maxSystolic).toBe(150);
   });
+
+  it("returns empty analytics summary when no readings are present", async () => {
+    const service = createInMemoryHealthService();
+
+    const analytics = await service.getAnalytics("user-1", { period: "week" });
+    expect(analytics.readings).toHaveLength(0);
+    expect(analytics.events).toHaveLength(0);
+    expect(analytics.summary.readingCount).toBe(0);
+    expect(analytics.summary.eventCount).toBe(0);
+    expect(analytics.summary.highReadings).toBe(0);
+    expect(analytics.summary.avgSystolic).toBeNull();
+    expect(analytics.summary.avgDiastolic).toBeNull();
+    expect(analytics.summary.avgPulse).toBeNull();
+    expect(analytics.summary.minSystolic).toBeNull();
+    expect(analytics.summary.maxSystolic).toBeNull();
+  });
+
+  it("applies the week boundary inclusively at the range start", async () => {
+    const service = createInMemoryHealthService();
+    const weekStart = new Date();
+    weekStart.setHours(0, 0, 0, 0);
+    weekStart.setDate(weekStart.getDate() - 6);
+    const justBeforeWeekStart = new Date(weekStart.getTime() - 1);
+
+    await service.createReading("user-1", {
+      systolic: 130,
+      diastolic: 80,
+      pulse: 70,
+      measuredAt: weekStart.toISOString(),
+      source: "MANUAL",
+    });
+    await service.createReading("user-1", {
+      systolic: 111,
+      diastolic: 71,
+      pulse: 61,
+      measuredAt: justBeforeWeekStart.toISOString(),
+      source: "MANUAL",
+    });
+
+    await service.createEvent("user-1", {
+      type: "medikament",
+      occurredAt: weekStart.toISOString(),
+      payload: { itemKey: "ramipril", value: 5, unit: "mg" },
+    });
+    await service.createEvent("user-1", {
+      type: "koffein",
+      occurredAt: justBeforeWeekStart.toISOString(),
+      payload: { itemKey: "espresso", value: 1, unit: "Tasse" },
+    });
+
+    const weekAnalytics = await service.getAnalytics("user-1", { period: "week" });
+    expect(weekAnalytics.readings).toHaveLength(1);
+    expect(weekAnalytics.events).toHaveLength(1);
+
+    const weekReading = weekAnalytics.readings[0] as { systolic: number };
+    const weekEvent = weekAnalytics.events[0] as { type: string };
+    expect(weekReading.systolic).toBe(130);
+    expect(weekEvent.type).toBe("medikament");
+  });
+
+  it("calculates all-time summary averages, min and max across multiple values", async () => {
+    const service = createInMemoryHealthService();
+
+    await service.createReading("user-1", {
+      systolic: 120,
+      diastolic: 75,
+      pulse: 60,
+      measuredAt: "2026-05-01T08:00:00.000Z",
+      source: "MANUAL",
+    });
+    await service.createReading("user-1", {
+      systolic: 150,
+      diastolic: 95,
+      pulse: 90,
+      measuredAt: "2026-05-02T08:00:00.000Z",
+      source: "MANUAL",
+    });
+
+    const allAnalytics = await service.getAnalytics("user-1", { period: "all" });
+    expect(allAnalytics.summary.readingCount).toBe(2);
+    expect(allAnalytics.summary.avgSystolic).toBe(135);
+    expect(allAnalytics.summary.avgDiastolic).toBe(85);
+    expect(allAnalytics.summary.avgPulse).toBe(75);
+    expect(allAnalytics.summary.minSystolic).toBe(120);
+    expect(allAnalytics.summary.maxSystolic).toBe(150);
+    expect(allAnalytics.summary.highReadings).toBe(1);
+  });
 });

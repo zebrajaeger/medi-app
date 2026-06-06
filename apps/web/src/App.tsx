@@ -144,15 +144,20 @@ function getCaffeineAmountOptions(metadata: Record<string, unknown> | null): num
   }
 
   const rawAmounts = (metadata as { amounts?: unknown }).amounts;
-  if (!Array.isArray(rawAmounts)) {
-    return [];
-  }
+  const configured = Array.isArray(rawAmounts)
+    ? rawAmounts
+        .filter((item): item is number => typeof item === "number" && Number.isFinite(item) && item > 0)
+        .map((item) => Number(item.toFixed(3)))
+    : [];
 
-  const normalized = rawAmounts
-    .filter((item): item is number => typeof item === "number" && Number.isFinite(item) && item > 0)
-    .map((item) => Number(item.toFixed(3)));
+  const defaultAmount = (metadata as { defaultAmount?: unknown }).defaultAmount;
+  const fallback =
+    typeof defaultAmount === "number" && Number.isFinite(defaultAmount) && defaultAmount > 0
+      ? [defaultAmount, defaultAmount * 2, defaultAmount * 3].map((value) => Number(value.toFixed(3)))
+      : [];
 
-  return Array.from(new Set(normalized));
+  const source = configured.length ? configured : fallback;
+  return Array.from(new Set(source));
 }
 
 function average(values: number[]): number {

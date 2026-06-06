@@ -68,7 +68,7 @@
 - [x] 8.3 Add optional server-side LLM provider configuration documentation for OpenAI-compatible API base URL, API key, text model, vision model, timeout, and enabled status.
 - [x] 8.4 Add backup and restore documentation using PostgreSQL standard tooling.
 - [x] 8.5 Verify production build and container startup locally. (Production build is verified via `npm run build`; local container startup command is documented but not executable in this environment because `docker` is not installed.)
-- [ ] 8.6 Verify backup and restore against a test database, then commit deployment operations.
+- [ ] 8.6 Verify backup and restore against a test database, then commit deployment operations. (Blocked in this environment: `docker` is not installed, so no local test database container can be started.)
 
 ## 9. Advanced Insight Follow-up Changes
 

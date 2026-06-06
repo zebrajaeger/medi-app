@@ -1,14 +1,25 @@
 type PendingEntryType = "reading" | "event";
+type OutboxSyncState = "pending" | "failed";
 
 export type PendingOutboxEntry = {
   id: string;
   type: PendingEntryType;
   payload: Record<string, unknown>;
   createdAt: string;
+  syncState: OutboxSyncState;
+  attemptCount: number;
+  lastAttemptAt: string | null;
+  lastError: string | null;
+};
+
+export type OutboxStatusSummary = {
+  pending: number;
+  failed: number;
+  total: number;
 };
 
 const DB_NAME = "medi-app-offline";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const OUTBOX_STORE = "pending_outbox";
 
 let openDbPromise: Promise<IDBDatabase | null> | null = null;
@@ -28,7 +39,18 @@ function openDatabase(): Promise<IDBDatabase | null> {
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(OUTBOX_STORE)) {
-        db.createObjectStore(OUTBOX_STORE, { keyPath: "id" });
+        const store = db.createObjectStore(OUTBOX_STORE, { keyPath: "id" });
+        store.createIndex("syncState", "syncState", { unique: false });
+        return;
+      }
+
+      const transaction = request.transaction;
+      if (!transaction) {
+        return;
+      }
+      const store = transaction.objectStore(OUTBOX_STORE);
+      if (!store.indexNames.contains("syncState")) {
+        store.createIndex("syncState", "syncState", { unique: false });
       }
     };
 
@@ -83,6 +105,52 @@ export function createClientReference(type: PendingEntryType): string {
   return createOutboxId(type);
 }
 
+function normalizeOutboxEntry(raw: unknown): PendingOutboxEntry | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+
+  const input = raw as Record<string, unknown>;
+  const id = typeof input.id === "string" ? input.id.trim() : "";
+  const type = input.type;
+  const payload = input.payload;
+  const createdAt =
+    typeof input.createdAt === "string" && input.createdAt.trim().length > 0
+      ? input.createdAt
+      : new Date().toISOString();
+  const syncState = input.syncState === "failed" ? "failed" : "pending";
+  const attemptCount =
+    typeof input.attemptCount === "number" && Number.isFinite(input.attemptCount) && input.attemptCount >= 0
+      ? Math.floor(input.attemptCount)
+      : 0;
+  const lastAttemptAt =
+    typeof input.lastAttemptAt === "string" && input.lastAttemptAt.trim().length > 0
+      ? input.lastAttemptAt
+      : null;
+  const lastError =
+    typeof input.lastError === "string" && input.lastError.trim().length > 0
+      ? input.lastError
+      : null;
+
+  if (!id || (type !== "reading" && type !== "event")) {
+    return null;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return null;
+  }
+
+  return {
+    id,
+    type,
+    payload: payload as Record<string, unknown>,
+    createdAt,
+    syncState,
+    attemptCount,
+    lastAttemptAt,
+    lastError,
+  };
+}
+
 async function addPendingEntry(
   type: PendingEntryType,
   payload: Record<string, unknown>,
@@ -97,6 +165,10 @@ async function addPendingEntry(
     type,
     payload,
     createdAt: new Date().toISOString(),
+    syncState: "pending",
+    attemptCount: 0,
+    lastAttemptAt: null,
+    lastError: null,
   };
 
   try {
@@ -116,17 +188,8 @@ export async function queuePendingEvent(payload: Record<string, unknown>): Promi
 }
 
 export async function getPendingOutboxCount(): Promise<number> {
-  const db = await getDatabase();
-  if (!db) {
-    return 0;
-  }
-
-  try {
-    const count = await runTransaction(db, "readonly", (store) => store.count());
-    return Number.isFinite(count) ? count : 0;
-  } catch {
-    return 0;
-  }
+  const summary = await getOutboxStatusSummary();
+  return summary.pending;
 }
 
 export async function getPendingOutboxEntries(): Promise<PendingOutboxEntry[]> {
@@ -136,15 +199,69 @@ export async function getPendingOutboxEntries(): Promise<PendingOutboxEntry[]> {
   }
 
   try {
-    const entries = await runTransaction(db, "readonly", (store) =>
+    const entries = (await runTransaction(db, "readonly", (store) =>
       store.getAll(),
-    ) as PendingOutboxEntry[];
+    )) as unknown[];
 
     return entries
+      .map((entry) => normalizeOutboxEntry(entry))
+      .filter((entry): entry is PendingOutboxEntry => entry !== null)
       .slice()
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   } catch {
     return [];
+  }
+}
+
+export async function getOutboxStatusSummary(): Promise<OutboxStatusSummary> {
+  const entries = await getPendingOutboxEntries();
+  let pending = 0;
+  let failed = 0;
+
+  for (const entry of entries) {
+    if (entry.syncState === "failed") {
+      failed += 1;
+      continue;
+    }
+    pending += 1;
+  }
+
+  return {
+    pending,
+    failed,
+    total: entries.length,
+  };
+}
+
+export async function markPendingOutboxEntryFailed(
+  entryId: string,
+  errorMessage: string,
+): Promise<boolean> {
+  const db = await getDatabase();
+  if (!db) {
+    return false;
+  }
+
+  const entries = await getPendingOutboxEntries();
+  const existingEntry = entries.find((entry) => entry.id === entryId);
+  if (!existingEntry) {
+    return false;
+  }
+
+  const normalizedError = errorMessage.trim() || "Synchronisierung fehlgeschlagen";
+  const updatedEntry: PendingOutboxEntry = {
+    ...existingEntry,
+    syncState: "failed",
+    attemptCount: existingEntry.attemptCount + 1,
+    lastAttemptAt: new Date().toISOString(),
+    lastError: normalizedError,
+  };
+
+  try {
+    await runTransaction(db, "readwrite", (store) => store.put(updatedEntry));
+    return true;
+  } catch {
+    return false;
   }
 }
 

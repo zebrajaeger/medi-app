@@ -465,6 +465,10 @@ h3 {
   font-weight: 700;
 }
 
+.sync-status-list {
+  margin-top: 0.65rem;
+}
+
 .settings-layout,
 .analytics-layout {
   display: grid;

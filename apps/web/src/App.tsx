@@ -2,7 +2,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   createClientReference,
   getPendingOutboxEntries,
-  getPendingOutboxCount,
+  getOutboxStatusSummary,
+  markPendingOutboxEntryFailed,
   queuePendingEvent,
   queuePendingReading,
   removePendingOutboxEntry,
@@ -81,6 +82,14 @@ type AnalyticsSnapshotResponse = {
   readings: ReadingItem[];
   events: EventItem[];
   summary: AnalyticsSummaryPayload;
+};
+
+type OutboxSyncStatus = {
+  pending: number;
+  failed: number;
+  synced: number;
+  total: number;
+  lastSyncAt: string | null;
 };
 
 type InstallabilityState =
@@ -284,7 +293,13 @@ function App(): JSX.Element {
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [pwaOfflineReady, setPwaOfflineReady] = useState(false);
-  const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
+  const [outboxStatus, setOutboxStatus] = useState<OutboxSyncStatus>({
+    pending: 0,
+    failed: 0,
+    synced: 0,
+    total: 0,
+    lastSyncAt: null,
+  });
   const [catalogTypeFilter, setCatalogTypeFilter] = useState<CatalogType>(EVENT_AREA_TYPE);
   const [catalogLabelDrafts, setCatalogLabelDrafts] = useState<Record<string, string>>({});
   const [catalogMetadataDrafts, setCatalogMetadataDrafts] = useState<Record<string, string>>({});
@@ -744,22 +759,34 @@ function App(): JSX.Element {
     return catalogMetadataDrafts[item.id] ?? metadataToJsonText(item.metadata);
   }
 
-  async function refreshPendingOutboxCount(): Promise<void> {
-    const count = await getPendingOutboxCount();
-    setPendingOutboxCount(count);
+  async function refreshOutboxStatus(options?: {
+    syncedValue?: number;
+    syncedDelta?: number;
+    lastSyncAt?: string | null;
+  }): Promise<void> {
+    const summary = await getOutboxStatusSummary();
+    setOutboxStatus((current) => ({
+      pending: summary.pending,
+      failed: summary.failed,
+      total: summary.total,
+      synced:
+        options?.syncedValue ??
+        (typeof options?.syncedDelta === "number" ? current.synced + options.syncedDelta : current.synced),
+      lastSyncAt: options?.lastSyncAt ?? current.lastSyncAt,
+    }));
   }
 
-  async function syncPendingOutbox(): Promise<{ synced: number; failed: number }> {
+  async function syncPendingOutbox(): Promise<{ synced: number; failed: number; attempted: number }> {
     if (!user) {
-      return { synced: 0, failed: 0 };
+      return { synced: 0, failed: 0, attempted: 0 };
     }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      return { synced: 0, failed: 0 };
+      return { synced: 0, failed: 0, attempted: 0 };
     }
 
     const pendingEntries = await getPendingOutboxEntries();
     if (!pendingEntries.length) {
-      return { synced: 0, failed: 0 };
+      return { synced: 0, failed: 0, attempted: 0 };
     }
 
     let synced = 0;
@@ -779,6 +806,11 @@ function App(): JSX.Element {
 
         if (!response.ok) {
           failed += 1;
+          const apiMessage = await readApiErrorMessage(response);
+          await markPendingOutboxEntryFailed(
+            entry.id,
+            apiMessage ?? `HTTP ${response.status}: Synchronisierung fehlgeschlagen`,
+          );
           if (response.status === 401) {
             break;
           }
@@ -790,14 +822,19 @@ function App(): JSX.Element {
           synced += 1;
         } else {
           failed += 1;
+          await markPendingOutboxEntryFailed(
+            entry.id,
+            "Outbox-Eintrag konnte nach erfolgreichem Sync nicht entfernt werden",
+          );
         }
       } catch {
         failed += 1;
+        await markPendingOutboxEntryFailed(entry.id, "Netzwerkfehler bei der Synchronisierung");
         break;
       }
     }
 
-    return { synced, failed };
+    return { synced, failed, attempted: pendingEntries.length };
   }
 
   async function loadAnalyticsData(period: AnalyticsPeriod): Promise<void> {
@@ -827,11 +864,33 @@ function App(): JSX.Element {
     }
 
     const syncResult = await syncPendingOutbox();
-    if (syncResult.synced > 0) {
+    if (syncResult.attempted > 0) {
+      const now = new Date().toISOString();
+      await refreshOutboxStatus({
+        syncedDelta: syncResult.synced,
+        lastSyncAt: now,
+      });
+    } else {
+      await refreshOutboxStatus();
+    }
+
+    if (syncResult.synced > 0 && syncResult.failed > 0) {
+      setNotice(
+        `${syncResult.synced} lokal${
+          syncResult.synced === 1 ? "er Eintrag wurde" : "e Eintraege wurden"
+        } synchronisiert, ${syncResult.failed} fehlgeschlagen.`,
+      );
+    } else if (syncResult.synced > 0) {
       setNotice(
         syncResult.synced === 1
           ? "1 lokaler Eintrag wurde synchronisiert."
           : `${syncResult.synced} lokale Eintraege wurden synchronisiert.`,
+      );
+    } else if (syncResult.failed > 0) {
+      setNotice(
+        syncResult.failed === 1
+          ? "1 lokaler Eintrag konnte nicht synchronisiert werden."
+          : `${syncResult.failed} lokale Eintraege konnten nicht synchronisiert werden.`,
       );
     }
 
@@ -861,7 +920,6 @@ function App(): JSX.Element {
     }
 
     await loadAnalyticsData(analyticsPeriod);
-    await refreshPendingOutboxCount();
   }
 
   useEffect(() => {
@@ -892,7 +950,13 @@ function App(): JSX.Element {
   useEffect(() => {
     if (!user) {
       setAnalyticsSnapshot(null);
-      setPendingOutboxCount(0);
+      setOutboxStatus({
+        pending: 0,
+        failed: 0,
+        synced: 0,
+        total: 0,
+        lastSyncAt: null,
+      });
       return;
     }
     void loadHealthData();
@@ -1071,6 +1135,25 @@ function App(): JSX.Element {
     setMenuOpen(false);
   }
 
+  async function handleRunSyncNow(): Promise<void> {
+    if (!user) {
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const beforeSync = await getOutboxStatusSummary();
+      await loadHealthData();
+      if (beforeSync.total === 0) {
+        setNotice("Keine ausstehenden lokalen Eintraege vorhanden.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function handleEventAreaSelection(nextAreaKey: string): void {
     setEventAreaKey(nextAreaKey);
   }
@@ -1135,7 +1218,13 @@ function App(): JSX.Element {
       setEvents([]);
       setCatalogItems([]);
       setAnalyticsSnapshot(null);
-      setPendingOutboxCount(0);
+      setOutboxStatus({
+        pending: 0,
+        failed: 0,
+        synced: 0,
+        total: 0,
+        lastSyncAt: null,
+      });
       setCurrentPage("capture");
       setCaptureView("overview");
       setMenuOpen(false);
@@ -1171,7 +1260,7 @@ function App(): JSX.Element {
       setReadingNotes("");
       setCaptureView("overview");
       setNotice("Keine Verbindung: Messwert wurde lokal gespeichert und fuer Sync vorgemerkt.");
-      await refreshPendingOutboxCount();
+      await refreshOutboxStatus();
       return true;
     };
 
@@ -1232,7 +1321,7 @@ function App(): JSX.Element {
 
       setCaptureView("overview");
       setNotice("Keine Verbindung: Ereignis wurde lokal gespeichert und fuer Sync vorgemerkt.");
-      await refreshPendingOutboxCount();
+      await refreshOutboxStatus();
       return true;
     };
 
@@ -1930,18 +2019,48 @@ function App(): JSX.Element {
   }
 
   function renderSettingsPage(): JSX.Element {
+    const lastSyncLabel = outboxStatus.lastSyncAt
+      ? new Date(outboxStatus.lastSyncAt).toLocaleString()
+      : "Noch kein Lauf";
+
     return (
       <section className="settings-layout">
         <section className="page-panel">
           <h3>App Installation</h3>
           <p className="muted-text">{installabilityText}</p>
-          <p className="muted-text">Offline-Outbox: {pendingOutboxCount} ausstehend.</p>
+          <dl className="stats-list sync-status-list">
+            <div>
+              <dt>Ausstehend</dt>
+              <dd>{outboxStatus.pending}</dd>
+            </div>
+            <div>
+              <dt>Fehlgeschlagen</dt>
+              <dd>{outboxStatus.failed}</dd>
+            </div>
+            <div>
+              <dt>Synchronisiert (Session)</dt>
+              <dd>{outboxStatus.synced}</dd>
+            </div>
+            <div>
+              <dt>Gesamt Outbox</dt>
+              <dd>{outboxStatus.total}</dd>
+            </div>
+          </dl>
+          <p className="muted-text">Letzte Synchronisierung: {lastSyncLabel}</p>
           <div className="pwa-actions">
             {installabilityState === "installable" && deferredInstallPrompt ? (
               <button type="button" onClick={() => void handleInstallApp()}>
                 App installieren
               </button>
             ) : null}
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={submitting}
+              onClick={() => void handleRunSyncNow()}
+            >
+              Jetzt synchronisieren
+            </button>
             {pwaUpdateReady ? (
               <button type="button" className="button-secondary" onClick={handleReloadForUpdate}>
                 Update laden

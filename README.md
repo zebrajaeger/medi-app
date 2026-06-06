@@ -16,6 +16,7 @@ Implemented foundation:
 - PWA installability checks in settings (install prompt status, update hint, offline-ready indicator)
 - IndexedDB-based offline outbox foundation for pending readings and events
 - Duplicate-safe sync via `externalRef` (client UUID) for readings/events on repeated retries
+- Sync status UI in settings (pending, failed, synced-in-session, manual sync trigger)
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
@@ -84,6 +85,7 @@ PWA files and behavior:
 - Installation status and install action are available in the settings page on supported devices.
 - If API calls fail due missing connectivity, new readings/events are queued in local IndexedDB as pending.
 - Queued outbox entries are retried automatically when the app is online again.
+- Sync status is visible in settings (pending/failed/synced) and sync can be triggered manually.
 
 Prisma client and schema validation:
 

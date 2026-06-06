@@ -20,7 +20,7 @@
 
 - [x] 4.1 Implementiere Standardverhalten ohne Bild-Retention.
 - [x] 4.2 Fuege Tests fuer Provider-Disablement, Confirmation-Gate und Fehlerpfade hinzu.
-- [ ] 4.3 Verifiziere, dass keine diagnostischen Formulierungen in OCR-Antworten erscheinen.
+- [x] 4.3 Verifiziere, dass keine diagnostischen Formulierungen in OCR-Antworten erscheinen.
 
 ## 5. OCR UX Verfeinerung
 

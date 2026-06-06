@@ -9,7 +9,7 @@ The project is in active implementation.
 Implemented OpenSpec changes:
 
 - `openspec/changes/bootstrap-health-tracker`
-- `openspec/changes/add-ocr-assisted-capture` (ein QA-Punkt bleibt offen: `tasks.md` 4.3)
+- `openspec/changes/add-ocr-assisted-capture`
 
 Prepared follow-up change (specification only, not implemented yet):
 

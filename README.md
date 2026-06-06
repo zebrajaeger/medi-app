@@ -76,6 +76,21 @@ For Web Push subscription setup, configure `VAPID_PUBLIC_KEY` (and later push de
 | `CATALOG_CONFIG_PATH` | Seed service | Optionaler Pfad fuer Katalog-Import |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API | Web-Push-Konfiguration (Secret: `VAPID_PRIVATE_KEY`) |
 
+### Optional: OpenAI-compatible LLM Provider (Server-side)
+
+Diese Variablen sind als Vorbereitung fuer spaetere OCR- und Pattern-Features vorgesehen.  
+Der API-Key bleibt immer serverseitig; die Web-App bekommt ihn nie.
+
+| Variable | Zweck |
+| --- | --- |
+| `LLM_ENABLED` | Aktiviert/deaktiviert LLM-Funktionen (`true`/`false`) |
+| `LLM_API_BASE_URL` | Basis-URL einer OpenAI-kompatiblen API |
+| `LLM_API_KEY` | API-Key (Secret) |
+| `LLM_TEXT_MODEL` | Modellname fuer Text-/Erklaerungsanfragen |
+| `LLM_VISION_MODEL` | Modellname fuer Vision/OCR-Anfragen |
+| `LLM_TIMEOUT_MS` | Request-Timeout in Millisekunden |
+| `LLM_MAX_RETRIES` | Maximale Anzahl Retry-Versuche pro Request |
+
 Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.  
 Das Format unterstuetzt beliebige `eventAreas` mit `items` und `values`.
 Optional kann ein anderer Pfad ueber `CATALOG_CONFIG_PATH` gesetzt werden.

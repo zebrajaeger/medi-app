@@ -394,6 +394,16 @@ function App(): JSX.Element {
     setMenuOpen(false);
   }
 
+  function handleMedicationSelection(nextKey: string): void {
+    setMedicationKey(nextKey);
+    const selected = medications.find((item) => item.key === nextKey);
+    const doses = getMedicationDoseOptions(selected?.metadata ?? null);
+    if (doses.length > 0) {
+      setMedicationDose(doses[0]!.value.toString());
+      setMedicationUnit(doses[0]!.unit);
+    }
+  }
+
   async function handleLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setSubmitting(true);
@@ -805,46 +815,53 @@ function App(): JSX.Element {
             </button>
           </div>
           <form className="auth-form" onSubmit={(event) => void handleCreateMedicationEvent(event)}>
-            <label>
-              Medikament
-              <select
-                value={medicationKey}
-                onChange={(event) => {
-                  const nextKey = event.target.value;
-                  setMedicationKey(nextKey);
-                  const selected = medications.find((item) => item.key === nextKey);
-                  const doses = getMedicationDoseOptions(selected?.metadata ?? null);
-                  if (doses.length > 0) {
-                    setMedicationDose(doses[0]!.value.toString());
-                    setMedicationUnit(doses[0]!.unit);
-                  }
-                }}
-              >
-                {medications.map((item) => (
-                  <option key={item.id} value={item.key}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <fieldset className="form-chip-fieldset">
+              <legend>Medikament</legend>
+              <div className="chip-grid medication-chip-grid">
+                {medications.map((item) => {
+                  const isActive = item.key === medicationKey;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={isActive ? "choice-chip active" : "choice-chip"}
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        handleMedicationSelection(item.key);
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {!medications.length ? <p className="muted-text">Keine Medikamente aktiv.</p> : null}
+            </fieldset>
             {medicationDoseOptions.length > 0 ? (
-              <label>
-                Dosis
-                <select
-                  value={`${medicationDose}|${medicationUnit}`}
-                  onChange={(event) => {
-                    const [dose, unit] = event.target.value.split("|");
-                    setMedicationDose(dose ?? "");
-                    setMedicationUnit(unit ?? "mg");
-                  }}
-                >
-                  {medicationDoseOptions.map((option) => (
-                    <option key={`${option.value}-${option.unit}`} value={`${option.value}|${option.unit}`}>
-                      {option.value} {option.unit}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <fieldset className="form-chip-fieldset">
+                <legend>Dosis</legend>
+                <div className="chip-grid dose-chip-grid">
+                  {medicationDoseOptions.map((option) => {
+                    const isActive =
+                      option.value.toString() === medicationDose &&
+                      option.unit.trim().toLowerCase() === medicationUnit.trim().toLowerCase();
+                    return (
+                      <button
+                        key={`${option.value}-${option.unit}`}
+                        type="button"
+                        className={isActive ? "choice-chip active" : "choice-chip"}
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setMedicationDose(option.value.toString());
+                          setMedicationUnit(option.unit);
+                        }}
+                      >
+                        {option.value} {option.unit}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
             ) : (
               <>
                 <label>

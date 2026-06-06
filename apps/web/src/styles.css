@@ -324,6 +324,54 @@ h3 {
   }
 }
 
+.form-chip-fieldset {
+  margin: 0;
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem 0.6rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.form-chip-fieldset legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+}
+
+.chip-grid {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.medication-chip-grid {
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+
+.dose-chip-grid {
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+}
+
+.auth-form .choice-chip {
+  border: 1px solid #9dbdb9;
+  background: #f4fbfa;
+  color: #173232;
+  border-radius: 999px;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.auth-form .choice-chip.active,
+.auth-form .choice-chip[aria-pressed="true"] {
+  border-color: #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
+}
+
 .context-fieldset {
   margin: 0;
   border: 1px solid #d0e1df;

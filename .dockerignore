@@ -1,5 +1,13 @@
-node_modules
-dist
 .git
+.gitignore
+.claude
 .codex
-
+.vscode
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+npm-debug.log*
+openspec

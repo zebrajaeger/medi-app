@@ -21,6 +21,7 @@ Implemented foundation:
 - Web-Push subscription flow (where supported) and deterministic randomized reminder schedule preview
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
+- Production Dockerfiles for API/Web and `docker-compose.prod.yml` with migrate+seed bootstrap
 - Prisma schema, migrations snapshot, required/sample seed workflow
 - Session-cookie authentication with protected API routes
 - Manual health data capture APIs and entry UI for readings plus configurable event areas
@@ -166,9 +167,27 @@ Die Dateneingabe nutzt aktive Katalogwerte konsistent:
   `npm run db:validate` and `npm run db:migrate:dev` (requires reachable PostgreSQL)
 - Docker Compose startup
   `docker compose up --build`
+- Docker Compose production config check
+  `docker compose -f docker-compose.prod.yml config`
 - backup and restore verification
   planned in deployment tasks
 
 ## Deployment
 
-The target deployment is Docker Compose on a private server, including the application and PostgreSQL. Backup and restore commands will be documented before production use.
+Production stack files are now available:
+
+- `apps/api/Dockerfile`
+- `apps/web/Dockerfile`
+- `apps/web/nginx.conf` (SPA hosting + `/api`, `/auth`, `/health` reverse proxy)
+- `docker-compose.prod.yml`
+
+Start production-like stack:
+
+```bash
+docker compose -f docker-compose.prod.yml up --build -d
+```
+
+Default web URL in that setup: `http://localhost:8080`
+
+The compose flow runs one-shot services for migrations and required seed data before API/web startup.
+Backup and restore commands are documented in the next deployment tasks.

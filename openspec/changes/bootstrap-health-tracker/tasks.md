@@ -63,7 +63,7 @@
 
 ## 8. Deployment and Operations
 
-- [ ] 8.1 Create production Dockerfiles and Docker Compose configuration.
+- [x] 8.1 Create production Dockerfiles and Docker Compose configuration.
 - [ ] 8.2 Add environment variable documentation for secrets, database URL, public URL, and notification configuration.
 - [ ] 8.3 Add optional server-side LLM provider configuration documentation for OpenAI-compatible API base URL, API key, text model, vision model, timeout, and enabled status.
 - [ ] 8.4 Add backup and restore documentation using PostgreSQL standard tooling.

@@ -271,7 +271,8 @@ h3 {
 .vitals-grid {
   display: grid;
   gap: 0.55rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, 5rem);
+  justify-content: start;
 }
 
 .vital-field {
@@ -285,8 +286,6 @@ h3 {
 
 @media (max-width: 715px) {
   .vitals-grid {
-    grid-template-columns: repeat(3, minmax(0, 5rem));
-    justify-content: space-between;
     gap: 0.4rem;
   }
 

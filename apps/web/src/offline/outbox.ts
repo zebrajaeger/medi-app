@@ -25,7 +25,11 @@ const OUTBOX_STORE = "pending_outbox";
 let openDbPromise: Promise<IDBDatabase | null> | null = null;
 
 function supportsIndexedDb(): boolean {
-  return typeof window !== "undefined" && "indexedDB" in window;
+  return (
+    typeof window !== "undefined" &&
+    "indexedDB" in window &&
+    typeof window.indexedDB?.open === "function"
+  );
 }
 
 function openDatabase(): Promise<IDBDatabase | null> {

@@ -29,7 +29,14 @@ export interface SampleEventTemplate {
 
 type CatalogConfig = {
   medications?: Array<{ key: string; label: string; doses?: Array<{ value: number; unit: string }> }>;
-  caffeine?: Array<{ key: string; label: string; defaultAmount?: number; unit?: string; caffeineMg?: number }>;
+  caffeine?: Array<{
+    key: string;
+    label: string;
+    defaultAmount?: number;
+    amounts?: number[];
+    unit?: string;
+    caffeineMg?: number;
+  }>;
   eventTypes?: Array<{ key: string; label: string }>;
   contexts?: Array<{ key: string; label: string }>;
 };
@@ -51,13 +58,13 @@ const FALLBACK_CATALOG_ITEMS: DefaultCatalogItem[] = [
     type: "CAFFEINE",
     key: "espresso",
     label: "Espresso",
-    metadata: { defaultAmount: 1, unit: "shot", caffeineMg: 63 },
+    metadata: { defaultAmount: 1, amounts: [1, 2, 3], unit: "shot", caffeineMg: 63 },
   },
   {
     type: "CAFFEINE",
     key: "coffee-cup",
     label: "Tasse Kaffee",
-    metadata: { defaultAmount: 1, unit: "cup", caffeineMg: 95 },
+    metadata: { defaultAmount: 1, amounts: [1, 2, 3], unit: "cup", caffeineMg: 95 },
   },
   {
     type: "EVENT_TYPE",
@@ -199,14 +206,18 @@ function convertCatalogConfig(config: CatalogConfig): DefaultCatalogItem[] {
   }
 
   for (const caffeine of config.caffeine ?? []) {
+    const amounts = Array.isArray(caffeine.amounts)
+      ? caffeine.amounts.filter((value) => Number.isFinite(value) && value > 0)
+      : [];
     items.push({
       type: "CAFFEINE",
       key: caffeine.key,
       label: caffeine.label,
       metadata:
-        caffeine.defaultAmount || caffeine.unit || caffeine.caffeineMg
+        caffeine.defaultAmount || caffeine.unit || caffeine.caffeineMg || amounts.length
           ? {
               defaultAmount: caffeine.defaultAmount,
+              amounts: amounts.length ? amounts : undefined,
               unit: caffeine.unit,
               caffeineMg: caffeine.caffeineMg,
             }

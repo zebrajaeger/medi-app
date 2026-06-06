@@ -22,6 +22,7 @@
       "key": "espresso",
       "label": "Espresso",
       "defaultAmount": 1,
+      "amounts": [1, 2, 3],
       "unit": "shot",
       "caffeineMg": 63
     },
@@ -29,6 +30,7 @@
       "key": "coffee-cup",
       "label": "Tasse Kaffee",
       "defaultAmount": 1,
+      "amounts": [1, 2, 3],
       "unit": "cup",
       "caffeineMg": 95
     }

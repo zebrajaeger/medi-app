@@ -138,6 +138,23 @@ function getCaffeineDefaults(
   return { amount, unit: unit.trim() };
 }
 
+function getCaffeineAmountOptions(metadata: Record<string, unknown> | null): number[] {
+  if (!metadata || typeof metadata !== "object") {
+    return [];
+  }
+
+  const rawAmounts = (metadata as { amounts?: unknown }).amounts;
+  if (!Array.isArray(rawAmounts)) {
+    return [];
+  }
+
+  const normalized = rawAmounts
+    .filter((item): item is number => typeof item === "number" && Number.isFinite(item) && item > 0)
+    .map((item) => Number(item.toFixed(3)));
+
+  return Array.from(new Set(normalized));
+}
+
 function average(values: number[]): number {
   if (values.length === 0) {
     return 0;
@@ -223,6 +240,14 @@ function App(): JSX.Element {
   const medicationDoseOptions = useMemo(
     () => getMedicationDoseOptions(selectedMedication?.metadata ?? null),
     [selectedMedication],
+  );
+  const selectedCaffeine = useMemo(
+    () => caffeineOptions.find((item) => item.key === caffeineKey) ?? null,
+    [caffeineKey, caffeineOptions],
+  );
+  const caffeineAmountOptions = useMemo(
+    () => getCaffeineAmountOptions(selectedCaffeine?.metadata ?? null),
+    [selectedCaffeine],
   );
   const medicationEventTypeKey = useMemo(() => {
     if (eventTypes.some((item) => item.key === "medication-intake")) {
@@ -372,6 +397,29 @@ function App(): JSX.Element {
       }
     }
   }, [caffeineOptions, caffeineKey]);
+
+  useEffect(() => {
+    const defaults = getCaffeineDefaults(selectedCaffeine?.metadata ?? null);
+    if (!defaults) {
+      return;
+    }
+
+    if (caffeineUnit.trim().toLowerCase() !== defaults.unit.trim().toLowerCase()) {
+      setCaffeineUnit(defaults.unit);
+    }
+
+    if (!caffeineAmountOptions.length) {
+      return;
+    }
+
+    const currentAmount = Number(caffeineAmount);
+    const isCurrentAmountValid = Number.isFinite(currentAmount)
+      ? caffeineAmountOptions.some((option) => option === currentAmount)
+      : false;
+    if (!isCurrentAmountValid) {
+      setCaffeineAmount(caffeineAmountOptions[0]!.toString());
+    }
+  }, [selectedCaffeine, caffeineAmountOptions, caffeineAmount, caffeineUnit]);
 
   useEffect(() => {
     if (!contextOptions.length) {
@@ -993,16 +1041,40 @@ function App(): JSX.Element {
               </div>
               {!caffeineOptions.length ? <p className="muted-text">Keine Koffeinarten aktiv.</p> : null}
             </fieldset>
-            <label>
-              Menge
-              <input
-                inputMode="numeric"
-                value={caffeineAmount}
-                onChange={(value) => {
-                  setCaffeineAmount(value.target.value.replace(/[^0-9.]/g, ""));
-                }}
-              />
-            </label>
+            {caffeineAmountOptions.length > 0 ? (
+              <fieldset className="form-chip-fieldset">
+                <legend>Menge</legend>
+                <div className="chip-grid dose-chip-grid">
+                  {caffeineAmountOptions.map((option) => {
+                    const isActive = Number(caffeineAmount) === option;
+                    return (
+                      <button
+                        key={`${option}`}
+                        type="button"
+                        className={isActive ? "choice-chip active" : "choice-chip"}
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setCaffeineAmount(option.toString());
+                        }}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : (
+              <label>
+                Menge
+                <input
+                  inputMode="numeric"
+                  value={caffeineAmount}
+                  onChange={(value) => {
+                    setCaffeineAmount(value.target.value.replace(/[^0-9.]/g, ""));
+                  }}
+                />
+              </label>
+            )}
             <button type="submit" disabled={submitting || !caffeineOptions.length}>
               Koffein speichern
             </button>

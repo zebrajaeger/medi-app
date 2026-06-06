@@ -1,4 +1,4 @@
-export type CatalogType = "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+export type CatalogType = string;
 
 export interface CatalogItemRecord {
   id: string;
@@ -81,4 +81,3 @@ export class CatalogRepository {
     });
   }
 }
-

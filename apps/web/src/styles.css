@@ -580,7 +580,7 @@ h3 {
   }
 
   .capture-switch-row {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .action-tile-grid {

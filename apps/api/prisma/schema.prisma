@@ -13,13 +13,6 @@ enum ReadingSource {
   IMPORT
 }
 
-enum CatalogType {
-  MEDICATION
-  CAFFEINE
-  EVENT_TYPE
-  CONTEXT
-}
-
 enum SyncEntryType {
   READING
   EVENT
@@ -91,7 +84,7 @@ model HealthEvent {
 model CatalogItem {
   id        String      @id @default(cuid())
   userId    String
-  type      CatalogType
+  type      String
   key       String
   label     String
   metadata  Json?
@@ -120,4 +113,3 @@ model SyncEntry {
   @@unique([userId, clientEntryId])
   @@index([userId, status])
 }
-

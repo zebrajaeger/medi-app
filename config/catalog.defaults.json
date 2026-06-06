@@ -1,43 +1,74 @@
 {
-  "medications": [
+  "eventAreas": [
     {
-      "key": "ramipril",
-      "label": "Ramipril",
-      "doses": [
-        { "value": 2.5, "unit": "mg" },
-        { "value": 5, "unit": "mg" }
+      "key": "medikament",
+      "label": "Medikament",
+      "items": [
+        {
+          "key": "medikinet",
+          "label": "Medikinet",
+          "values": [
+            { "value": 10, "unit": "mg" },
+            { "value": 20, "unit": "mg" },
+            { "value": 30, "unit": "mg" },
+            { "value": 40, "unit": "mg" },
+            { "value": 50, "unit": "mg" }
+          ]
+        },
+        {
+          "key": "l-thyrox",
+          "label": "L-Thyrox",
+          "values": [
+            { "value": 77, "unit": "ug" },
+            { "value": 88, "unit": "ug" }
+          ]
+        }
       ]
     },
     {
-      "key": "metoprolol",
-      "label": "Metoprolol",
-      "doses": [
-        { "value": 25, "unit": "mg" },
-        { "value": 50, "unit": "mg" }
+      "key": "koffein",
+      "label": "Koffein",
+      "items": [
+        {
+          "key": "espresso",
+          "label": "Espresso",
+          "values": [
+            { "value": 1, "unit": "Tasse" },
+            { "value": 2, "unit": "Tassen" }
+          ]
+        },
+        {
+          "key": "filterkaffee",
+          "label": "Filterkaffee",
+          "values": [
+            { "value": 1, "unit": "Tasse" },
+            { "value": 2, "unit": "Tassen" }
+          ]
+        }
       ]
-    }
-  ],
-  "caffeine": [
-    {
-      "key": "espresso",
-      "label": "Espresso",
-      "defaultAmount": 1,
-      "amounts": [1, 2, 3],
-      "unit": "shot",
-      "caffeineMg": 63
     },
     {
-      "key": "coffee-cup",
-      "label": "Tasse Kaffee",
-      "defaultAmount": 1,
-      "amounts": [1, 2, 3],
-      "unit": "cup",
-      "caffeineMg": 95
+      "key": "sport",
+      "label": "Sport",
+      "items": [
+        {
+          "key": "crosstrainer",
+          "label": "Crosstrainer",
+          "values": [
+            { "value": 15, "unit": "Minuten" },
+            { "value": 30, "unit": "Minuten" }
+          ]
+        },
+        {
+          "key": "laufband",
+          "label": "Laufband",
+          "values": [
+            { "value": 15, "unit": "Minuten" },
+            { "value": 30, "unit": "Minuten" }
+          ]
+        }
+      ]
     }
-  ],
-  "eventTypes": [
-    { "key": "medication-intake", "label": "Medikament eingenommen" },
-    { "key": "caffeine-intake", "label": "Koffein eingenommen" }
   ],
   "contexts": [
     { "key": "resting", "label": "In Ruhe" },

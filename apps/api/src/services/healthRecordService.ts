@@ -45,7 +45,11 @@ export interface EventUpdateInput {
   notes?: string | null;
 }
 
-export type CatalogType = "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+export type CatalogType = string;
+
+export const CONTEXT_CATALOG_TYPE = "CONTEXT";
+export const EVENT_AREA_CATALOG_TYPE = "EVENT_AREA";
+export const EVENT_ITEM_TYPE_PREFIX = "EVENT_ITEM:";
 
 export interface CatalogCreateInput {
   type: CatalogType;
@@ -344,21 +348,9 @@ export class HealthRecordService implements HealthRecordServiceContract {
   }
 
   public async createEvent(userId: string, input: EventCreateInput): Promise<unknown> {
-    const eventType = sanitizeEventType(input.type);
-    await this.assertCatalogKeyExists(userId, "EVENT_TYPE", eventType);
-
-    if (eventType === "medication-intake") {
-      const medicationItem = await this.assertCatalogKeyExists(
-        userId,
-        "MEDICATION",
-        input.payload?.medication,
-      );
-      assertMedicationPayload(input.payload, medicationItem);
-    }
-    if (eventType === "caffeine-intake") {
-      await this.assertCatalogKeyExists(userId, "CAFFEINE", input.payload?.caffeineType);
-      assertCaffeinePayload(input.payload);
-    }
+    const eventAreaKey = sanitizeEventType(input.type);
+    await this.assertCatalogKeyExists(userId, EVENT_AREA_CATALOG_TYPE, eventAreaKey);
+    await this.assertGenericEventPayload(userId, eventAreaKey, input.payload);
 
     return this.eventStore.create({
       data: sanitizeEventCreateInput(userId, input),
@@ -441,7 +433,7 @@ export class HealthRecordService implements HealthRecordServiceContract {
 
   private async assertCatalogKeyExists(
     userId: string,
-    type: CatalogType,
+    type: string,
     keyValue: unknown,
   ): Promise<{ metadata?: unknown }> {
     if (typeof keyValue !== "string" || keyValue.trim().length === 0) {
@@ -463,6 +455,49 @@ export class HealthRecordService implements HealthRecordServiceContract {
     }
 
     return existing as { metadata?: unknown };
+  }
+
+  private async assertGenericEventPayload(
+    userId: string,
+    eventAreaKey: string,
+    payload: Record<string, unknown> | undefined,
+  ): Promise<void> {
+    if (!payload) {
+      throw new HealthValidationError("Event payload is required");
+    }
+
+    const itemKeyValue = payload.itemKey;
+    if (typeof itemKeyValue !== "string" || itemKeyValue.trim().length === 0) {
+      throw new HealthValidationError("Event payload field 'itemKey' is required");
+    }
+    const itemKey = sanitizeCatalogKey(itemKeyValue);
+    const catalogItem = await this.assertCatalogKeyExists(
+      userId,
+      toEventItemCatalogType(eventAreaKey),
+      itemKey,
+    );
+
+    const value = payload.value;
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      throw new HealthValidationError("Event payload field 'value' must be a positive number");
+    }
+
+    const unit = payload.unit;
+    if (typeof unit !== "string" || unit.trim().length === 0) {
+      throw new HealthValidationError("Event payload field 'unit' is required");
+    }
+
+    const allowedValues = parseAllowedEventValues(catalogItem.metadata);
+    if (!allowedValues.length) {
+      return;
+    }
+
+    const hasMatch = allowedValues.some(
+      (option) => option.value === value && option.unit.toLowerCase() === unit.trim().toLowerCase(),
+    );
+    if (!hasMatch) {
+      throw new HealthValidationError("Event value is not in configured options");
+    }
   }
 }
 
@@ -585,14 +620,7 @@ function sanitizeReadingUpdateInput(input: ReadingUpdateInput): {
 }
 
 function sanitizeEventType(value: string): string {
-  const sanitized = value.trim();
-  if (!sanitized) {
-    throw new HealthValidationError("Event type is required");
-  }
-  if (sanitized.length > 100) {
-    throw new HealthValidationError("Event type is too long");
-  }
-  return sanitized;
+  return sanitizeCatalogKey(value);
 }
 
 function sanitizeOptionalText(value: string | undefined): string | null {
@@ -604,10 +632,25 @@ function sanitizeOptionalText(value: string | undefined): string | null {
 }
 
 function sanitizeCatalogType(value: string): CatalogType {
-  if (value === "MEDICATION" || value === "CAFFEINE" || value === "EVENT_TYPE" || value === "CONTEXT") {
-    return value;
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw new HealthValidationError("Catalog type is required");
   }
-  throw new HealthValidationError("Invalid catalog type");
+
+  const upper = trimmed.toUpperCase();
+  if (upper === CONTEXT_CATALOG_TYPE || upper === EVENT_AREA_CATALOG_TYPE) {
+    return upper;
+  }
+
+  if (upper.startsWith(EVENT_ITEM_TYPE_PREFIX)) {
+    const areaKey = trimmed.slice(EVENT_ITEM_TYPE_PREFIX.length);
+    return toEventItemCatalogType(areaKey);
+  }
+
+  if (!/^[A-Z0-9_:-]{2,80}$/.test(upper)) {
+    throw new HealthValidationError("Invalid catalog type");
+  }
+  return upper;
 }
 
 function sanitizeCatalogKey(value: string): string {
@@ -619,6 +662,10 @@ function sanitizeCatalogKey(value: string): string {
     throw new HealthValidationError("Catalog key must match [a-z0-9-]+");
   }
   return key;
+}
+
+function toEventItemCatalogType(eventAreaKey: string): string {
+  return `${EVENT_ITEM_TYPE_PREFIX}${sanitizeCatalogKey(eventAreaKey)}`;
 }
 
 function sanitizeCatalogCreateInput(
@@ -735,64 +782,23 @@ function sanitizeEventUpdateInput(input: EventUpdateInput): {
   return updates;
 }
 
-function assertMedicationPayload(
-  payload: Record<string, unknown> | undefined,
-  medicationCatalogItem: { metadata?: unknown },
-): void {
-  if (!payload) {
-    throw new HealthValidationError("Medication event payload is required");
-  }
-
-  const dose = payload.dose;
-  const unit = payload.unit;
-  if (typeof dose !== "number" || !Number.isFinite(dose) || dose <= 0) {
-    throw new HealthValidationError("Medication dose must be a positive number");
-  }
-  if (typeof unit !== "string" || unit.trim().length === 0) {
-    throw new HealthValidationError("Medication unit is required");
-  }
-
-  const allowedDoses = parseAllowedMedicationDoses(medicationCatalogItem.metadata);
-  if (allowedDoses.length === 0) {
-    return;
-  }
-
-  const doseMatches = allowedDoses.some(
-    (option) => option.value === dose && option.unit.toLowerCase() === unit.trim().toLowerCase(),
-  );
-  if (!doseMatches) {
-    throw new HealthValidationError("Medication dose is not in configured options");
-  }
-}
-
-function assertCaffeinePayload(payload: Record<string, unknown> | undefined): void {
-  if (!payload) {
-    throw new HealthValidationError("Caffeine event payload is required");
-  }
-
-  const amount = payload.amount;
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
-    throw new HealthValidationError("Caffeine amount must be a positive number");
-  }
-}
-
-function parseAllowedMedicationDoses(metadata: unknown): Array<{ value: number; unit: string }> {
+function parseAllowedEventValues(metadata: unknown): Array<{ value: number; unit: string }> {
   if (!metadata || typeof metadata !== "object") {
     return [];
   }
 
-  const doses = (metadata as { doses?: unknown }).doses;
-  if (!Array.isArray(doses)) {
+  const values = (metadata as { values?: unknown }).values;
+  if (!Array.isArray(values)) {
     return [];
   }
 
-  return doses
-    .map((dose) => {
-      if (!dose || typeof dose !== "object") {
+  return values
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") {
         return null;
       }
-      const value = (dose as { value?: unknown }).value;
-      const unit = (dose as { unit?: unknown }).unit;
+      const value = (entry as { value?: unknown }).value;
+      const unit = (entry as { unit?: unknown }).unit;
       if (typeof value !== "number" || !Number.isFinite(value)) {
         return null;
       }
@@ -801,5 +807,5 @@ function parseAllowedMedicationDoses(metadata: unknown): Array<{ value: number; 
       }
       return { value, unit: unit.trim() };
     })
-    .filter((dose): dose is { value: number; unit: string } => dose !== null);
+    .filter((entry): entry is { value: number; unit: string } => entry !== null);
 }

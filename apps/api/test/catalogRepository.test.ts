@@ -68,20 +68,20 @@ describe("CatalogRepository", () => {
 
     await repository.createCatalogItem({
       userId: "user-1",
-      type: "MEDICATION",
+      type: "EVENT_AREA",
       key: "ramipril",
       label: "Ramipril",
-      metadata: { doses: [2.5, 5] },
+      metadata: { values: [2.5, 5] },
     });
 
     await repository.createCatalogItem({
       userId: "user-1",
-      type: "CAFFEINE",
+      type: "EVENT_ITEM:koffein",
       key: "espresso",
       label: "Espresso",
     });
 
-    const medications = await repository.listCatalogItems("user-1", "MEDICATION");
+    const medications = await repository.listCatalogItems("user-1", "EVENT_AREA");
     const all = await repository.listCatalogItems("user-1");
 
     expect(medications).toHaveLength(1);
@@ -111,4 +111,3 @@ describe("CatalogRepository", () => {
     expect(contexts[0]?.label).toBe("Arbeit");
   });
 });
-

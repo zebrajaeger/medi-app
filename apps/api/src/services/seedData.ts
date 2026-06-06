@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { CatalogType } from "./healthRecordService.js";
+import {
+  CONTEXT_CATALOG_TYPE,
+  EVENT_AREA_CATALOG_TYPE,
+  EVENT_ITEM_TYPE_PREFIX,
+  type CatalogType,
+} from "./healthRecordService.js";
 
 export interface DefaultCatalogItem {
   type: CatalogType;
@@ -27,72 +32,107 @@ export interface SampleEventTemplate {
   notes: string;
 }
 
+type ValueOption = {
+  value: number;
+  unit: string;
+};
+
+type EventAreaItemConfig = {
+  key: string;
+  label: string;
+  values?: ValueOption[];
+};
+
+type EventAreaConfig = {
+  key?: string;
+  label?: string;
+  items?: EventAreaItemConfig[];
+};
+
+type ContextConfig = {
+  key: string;
+  label: string;
+};
+
 type CatalogConfig = {
-  medications?: Array<{ key: string; label: string; doses?: Array<{ value: number; unit: string }> }>;
-  caffeine?: Array<{
-    key: string;
-    label: string;
-    defaultAmount?: number;
-    amounts?: number[];
-    unit?: string;
-    caffeineMg?: number;
-  }>;
-  eventTypes?: Array<{ key: string; label: string }>;
-  contexts?: Array<{ key: string; label: string }>;
+  eventAreas?: EventAreaConfig[] | Record<string, EventAreaConfig>;
+  contexts?: ContextConfig[];
+  medications?: Array<{ key: string; label: string; doses?: ValueOption[] }>;
+  caffeine?: Array<{ key: string; label: string; values?: ValueOption[]; defaultAmount?: number; unit?: string }>;
 };
 
 const FALLBACK_CATALOG_ITEMS: DefaultCatalogItem[] = [
   {
-    type: "MEDICATION",
+    type: EVENT_AREA_CATALOG_TYPE,
+    key: "medikament",
+    label: "Medikament",
+  },
+  {
+    type: toEventItemType("medikament"),
     key: "ramipril",
     label: "Ramipril",
-    metadata: { doses: [{ value: 2.5, unit: "mg" }, { value: 5, unit: "mg" }] },
+    metadata: {
+      values: [
+        { value: 2.5, unit: "mg" },
+        { value: 5, unit: "mg" },
+      ],
+    },
   },
   {
-    type: "MEDICATION",
+    type: toEventItemType("medikament"),
     key: "metoprolol",
     label: "Metoprolol",
-    metadata: { doses: [{ value: 25, unit: "mg" }, { value: 50, unit: "mg" }] },
+    metadata: {
+      values: [
+        { value: 25, unit: "mg" },
+        { value: 50, unit: "mg" },
+      ],
+    },
   },
   {
-    type: "CAFFEINE",
+    type: EVENT_AREA_CATALOG_TYPE,
+    key: "koffein",
+    label: "Koffein",
+  },
+  {
+    type: toEventItemType("koffein"),
     key: "espresso",
     label: "Espresso",
-    metadata: { defaultAmount: 1, amounts: [1, 2, 3], unit: "shot", caffeineMg: 63 },
+    metadata: {
+      values: [
+        { value: 1, unit: "Tasse" },
+        { value: 2, unit: "Tassen" },
+      ],
+    },
   },
   {
-    type: "CAFFEINE",
-    key: "coffee-cup",
-    label: "Tasse Kaffee",
-    metadata: { defaultAmount: 1, amounts: [1, 2, 3], unit: "cup", caffeineMg: 95 },
+    type: toEventItemType("koffein"),
+    key: "filterkaffee",
+    label: "Filterkaffee",
+    metadata: {
+      values: [
+        { value: 1, unit: "Tasse" },
+        { value: 2, unit: "Tassen" },
+      ],
+    },
   },
   {
-    type: "EVENT_TYPE",
-    key: "medication-intake",
-    label: "Medikament eingenommen",
-  },
-  {
-    type: "EVENT_TYPE",
-    key: "caffeine-intake",
-    label: "Koffein eingenommen",
-  },
-  {
-    type: "CONTEXT",
+    type: CONTEXT_CATALOG_TYPE,
     key: "resting",
     label: "In Ruhe",
   },
   {
-    type: "CONTEXT",
+    type: CONTEXT_CATALOG_TYPE,
     key: "working",
     label: "Bei der Arbeit",
   },
   {
-    type: "CONTEXT",
+    type: CONTEXT_CATALOG_TYPE,
     key: "standing",
     label: "Stehend",
   },
   {
-    type: "CONTEXT",
+    type: CONTEXT_CATALOG_TYPE,
     key: "sitting",
     label: "Sitzend",
   },
@@ -141,22 +181,22 @@ export const SAMPLE_EVENT_TEMPLATES: SampleEventTemplate[] = [
   {
     externalRef: "sample-event-001",
     hoursAgo: 61,
-    type: "caffeine-intake",
-    payload: { caffeineType: "espresso", amount: 2, unit: "shot" },
+    type: "koffein",
+    payload: { itemKey: "espresso", value: 2, unit: "Tassen" },
     notes: "Doppelter Espresso im Buero",
   },
   {
     externalRef: "sample-event-002",
     hoursAgo: 38,
-    type: "medication-intake",
-    payload: { medication: "ramipril", dose: 5, unit: "mg" },
+    type: "medikament",
+    payload: { itemKey: "ramipril", value: 5, unit: "mg" },
     notes: "Regulaere morgendliche Einnahme",
   },
   {
     externalRef: "sample-event-003",
     hoursAgo: 14,
-    type: "caffeine-intake",
-    payload: { caffeineType: "coffee-cup", amount: 1, unit: "cup" },
+    type: "koffein",
+    payload: { itemKey: "filterkaffee", value: 1, unit: "Tasse" },
     notes: "Nachmittagstasse Kaffee",
   },
 ];
@@ -195,53 +235,162 @@ function resolveCatalogConfigPath(configPath?: string): string | null {
 
 function convertCatalogConfig(config: CatalogConfig): DefaultCatalogItem[] {
   const items: DefaultCatalogItem[] = [];
+  const areas = parseEventAreas(config);
 
-  for (const medication of config.medications ?? []) {
-    items.push({
-      type: "MEDICATION",
-      key: medication.key,
-      label: medication.label,
-      metadata: medication.doses ? { doses: medication.doses } : undefined,
-    });
-  }
+  for (const area of areas) {
+    const areaKey = normalizeKey(area.key ?? area.label ?? "");
+    const areaLabel = (area.label ?? area.key ?? "").trim();
+    if (!areaKey || !areaLabel) {
+      continue;
+    }
 
-  for (const caffeine of config.caffeine ?? []) {
-    const amounts = Array.isArray(caffeine.amounts)
-      ? caffeine.amounts.filter((value) => Number.isFinite(value) && value > 0)
-      : [];
     items.push({
-      type: "CAFFEINE",
-      key: caffeine.key,
-      label: caffeine.label,
-      metadata:
-        caffeine.defaultAmount || caffeine.unit || caffeine.caffeineMg || amounts.length
-          ? {
-              defaultAmount: caffeine.defaultAmount,
-              amounts: amounts.length ? amounts : undefined,
-              unit: caffeine.unit,
-              caffeineMg: caffeine.caffeineMg,
-            }
-          : undefined,
+      type: EVENT_AREA_CATALOG_TYPE,
+      key: areaKey,
+      label: areaLabel,
     });
-  }
 
-  for (const eventType of config.eventTypes ?? []) {
-    items.push({
-      type: "EVENT_TYPE",
-      key: eventType.key,
-      label: eventType.label,
-    });
+    for (const areaItem of area.items ?? []) {
+      const itemKey = normalizeKey(areaItem.key);
+      const itemLabel = areaItem.label.trim();
+      if (!itemKey || !itemLabel) {
+        continue;
+      }
+
+      const values = sanitizeValueOptions(areaItem.values);
+      items.push({
+        type: toEventItemType(areaKey),
+        key: itemKey,
+        label: itemLabel,
+        metadata: values.length ? { values } : undefined,
+      });
+    }
   }
 
   for (const context of config.contexts ?? []) {
+    const contextKey = normalizeKey(context.key);
+    const contextLabel = context.label.trim();
+    if (!contextKey || !contextLabel) {
+      continue;
+    }
     items.push({
-      type: "CONTEXT",
-      key: context.key,
-      label: context.label,
+      type: CONTEXT_CATALOG_TYPE,
+      key: contextKey,
+      label: contextLabel,
     });
   }
 
-  return items.filter((item) => item.key.trim().length > 0 && item.label.trim().length > 0);
+  return items;
+}
+
+function parseEventAreas(config: CatalogConfig): EventAreaConfig[] {
+  if (Array.isArray(config.eventAreas)) {
+    return config.eventAreas;
+  }
+
+  if (config.eventAreas && typeof config.eventAreas === "object") {
+    return Object.entries(config.eventAreas).map(([key, value]) => ({
+      key,
+      label: value.label ?? key,
+      items: value.items ?? [],
+    }));
+  }
+
+  const dynamicTopLevelAreas = Object.entries(config as Record<string, unknown>)
+    .filter(([key]) => !["eventAreas", "contexts", "medications", "caffeine"].includes(key))
+    .flatMap(([key, value]) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return [];
+      }
+      const area = value as { label?: unknown; items?: unknown };
+      if (!Array.isArray(area.items)) {
+        return [];
+      }
+      return [
+        {
+          key,
+          label: typeof area.label === "string" ? area.label : key,
+          items: area.items as EventAreaItemConfig[],
+        },
+      ];
+    });
+  if (dynamicTopLevelAreas.length) {
+    return dynamicTopLevelAreas;
+  }
+
+  const legacyAreas: EventAreaConfig[] = [];
+  if (config.medications?.length) {
+    legacyAreas.push({
+      key: "medikament",
+      label: "Medikament",
+      items: config.medications.map((item) => ({
+        key: item.key,
+        label: item.label,
+        values: item.doses,
+      })),
+    });
+  }
+  if (config.caffeine?.length) {
+    legacyAreas.push({
+      key: "koffein",
+      label: "Koffein",
+      items: config.caffeine.map((item) => ({
+        key: item.key,
+        label: item.label,
+        values:
+          item.values ??
+          (item.defaultAmount && item.unit
+            ? [
+                { value: item.defaultAmount, unit: item.unit },
+                { value: item.defaultAmount * 2, unit: `${item.unit} x2` },
+              ]
+            : undefined),
+      })),
+    });
+  }
+
+  return legacyAreas;
+}
+
+function sanitizeValueOptions(values: ValueOption[] | undefined): ValueOption[] {
+  if (!values) {
+    return [];
+  }
+
+  return values
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") {
+        return null;
+      }
+      if (!Number.isFinite(entry.value) || entry.value <= 0) {
+        return null;
+      }
+      const unit = entry.unit?.trim();
+      if (!unit) {
+        return null;
+      }
+      return {
+        value: Number(entry.value),
+        unit,
+      };
+    })
+    .filter((entry): entry is ValueOption => entry !== null);
+}
+
+function normalizeKey(value: string): string {
+  const normalized = value
+    .trim()
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+  return normalized;
+}
+
+function toEventItemType(areaKey: string): string {
+  return `${EVENT_ITEM_TYPE_PREFIX}${normalizeKey(areaKey)}`;
 }
 
 export function hoursAgo(baseDate: Date, hours: number): Date {

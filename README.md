@@ -1,6 +1,6 @@
 # Medi App
 
-Private, self-hosted health tracking application for recording blood pressure, pulse, medication intake, caffeine intake, and other personal events. The goal is to compare readings with surrounding events and find possible patterns over time without presenting medical diagnosis or treatment advice.
+Private, self-hosted health tracking application for recording blood pressure, pulse, and configurable personal events. The goal is to compare readings with surrounding events and find possible patterns over time without presenting medical diagnosis or treatment advice.
 
 ## Current Status
 
@@ -17,7 +17,7 @@ Implemented foundation:
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
 - Session-cookie authentication with protected API routes
-- Manual health data capture APIs and entry UI for readings, medication, and caffeine events
+- Manual health data capture APIs and entry UI for readings plus configurable event areas
 
 Current stack:
 
@@ -53,7 +53,8 @@ Configuration will include database settings, authentication secrets, notificati
 
 Local baseline values are provided in `.env.example`.
 
-Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.
+Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.  
+Das Format unterstuetzt beliebige `eventAreas` mit `items` und `values`.
 Optional kann ein anderer Pfad ueber `CATALOG_CONFIG_PATH` gesetzt werden.
 
 ## Setup
@@ -124,14 +125,13 @@ Geschuetzte API-Bereiche (bereits abgesichert):
 Manuelle Erfassung ist bereits vorhanden:
 
 - Blutdruck/Puls als Reading (`/api/health/readings`)
-- Ereignisse fuer Medikamente und Koffein (`/api/health/events`)
-- Katalogverwaltung fuer Medikamente, Koffein, Event-Typen und Kontexte (`/api/catalog/items`)
+- Ereignisse fuer beliebige konfigurierte Bereiche (`/api/health/events`)
+- Katalogverwaltung fuer `EVENT_AREA`, `EVENT_ITEM:<areaKey>` und `CONTEXT` (`/api/catalog/items`)
 
 Die Dateneingabe nutzt aktive Katalogwerte konsistent:
 
 - Kontexte fuer Messungen kommen aus dem Kontext-Katalog.
-- Medikamenteneintraege nutzen konfigurierte Medikamenten-Keys und Dosisoptionen.
-- Koffeineintraege nutzen konfigurierte Koffein-Optionen.
+- Ereignisse nutzen den Bereich als `type` und validieren `payload.itemKey` plus `payload.value/unit` gegen konfigurierte Werte.
 
 ## Verification
 

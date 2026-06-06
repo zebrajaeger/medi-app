@@ -34,7 +34,7 @@ function createInMemoryHealthService(): HealthRecordService {
   const catalogItems: Array<{
     id: string;
     userId: string;
-    type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+    type: string;
     key: string;
     label: string;
     metadata?: Record<string, unknown>;
@@ -43,11 +43,19 @@ function createInMemoryHealthService(): HealthRecordService {
     {
       id: "c1",
       userId: "user-1",
-      type: "MEDICATION",
+      type: "EVENT_AREA",
+      key: "medikament",
+      label: "Medikament",
+      isActive: true,
+    },
+    {
+      id: "c2",
+      userId: "user-1",
+      type: "EVENT_ITEM:medikament",
       key: "ramipril",
       label: "Ramipril",
       metadata: {
-        doses: [
+        values: [
           { value: 2.5, unit: "mg" },
           { value: 5, unit: "mg" },
         ],
@@ -55,27 +63,25 @@ function createInMemoryHealthService(): HealthRecordService {
       isActive: true,
     },
     {
-      id: "c2",
-      userId: "user-1",
-      type: "CAFFEINE",
-      key: "espresso",
-      label: "Espresso",
-      isActive: true,
-    },
-    {
       id: "c3",
       userId: "user-1",
-      type: "EVENT_TYPE",
-      key: "medication-intake",
-      label: "Medikament eingenommen",
+      type: "EVENT_AREA",
+      key: "koffein",
+      label: "Koffein",
       isActive: true,
     },
     {
       id: "c4",
       userId: "user-1",
-      type: "EVENT_TYPE",
-      key: "caffeine-intake",
-      label: "Koffein eingenommen",
+      type: "EVENT_ITEM:koffein",
+      key: "espresso",
+      label: "Espresso",
+      metadata: {
+        values: [
+          { value: 1, unit: "Tasse" },
+          { value: 2, unit: "Tassen" },
+        ],
+      },
       isActive: true,
     },
   ];
@@ -201,7 +207,7 @@ function createInMemoryHealthService(): HealthRecordService {
     async create(args: {
       data: {
         userId: string;
-        type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        type: string;
         key: string;
         label: string;
         metadata?: Record<string, unknown>;
@@ -218,7 +224,7 @@ function createInMemoryHealthService(): HealthRecordService {
     async findFirst(args: {
       where: {
         userId: string;
-        type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        type: string;
         key: string;
         isActive?: boolean;
       };
@@ -237,7 +243,7 @@ function createInMemoryHealthService(): HealthRecordService {
       where: {
         userId: string;
         isActive?: boolean;
-        type?: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        type?: string;
       };
       orderBy: { label: "asc" | "desc" };
     }) {
@@ -338,43 +344,43 @@ describe("HealthRecordService", () => {
 
     await expect(
       service.createEvent("user-1", {
-        type: "caffeine-intake",
+        type: "koffein",
         occurredAt: "not-a-date",
-        payload: { caffeineType: "espresso", amount: 1 },
+        payload: { itemKey: "espresso", value: 1, unit: "Tasse" },
       }),
     ).rejects.toThrow(HealthValidationError);
 
-    const catalog = (await service.listCatalogItems("user-1", "MEDICATION")) as Array<{
+    const catalog = (await service.listCatalogItems("user-1", "EVENT_AREA")) as Array<{
       key: string;
     }>;
 
-    expect(catalog).toHaveLength(1);
-    expect(catalog[0]?.key).toBe("ramipril");
+    expect(catalog).toHaveLength(2);
+    expect(catalog[0]?.key).toBe("medikament");
   });
 
-  it("enforces catalog consistency for medication and supports catalog management", async () => {
+  it("enforces catalog consistency for generic events and supports catalog management", async () => {
     const service = createInMemoryHealthService();
 
     await expect(
       service.createEvent("user-1", {
-        type: "medication-intake",
+        type: "medikament",
         occurredAt: "2026-06-05T10:15:00.000Z",
-        payload: { medication: "unknown-med", dose: 5, unit: "mg" },
+        payload: { itemKey: "unknown-med", value: 5, unit: "mg" },
       }),
     ).rejects.toThrow(HealthValidationError);
 
     await expect(
       service.createEvent("user-1", {
-        type: "medication-intake",
+        type: "medikament",
         occurredAt: "2026-06-05T10:15:00.000Z",
-        payload: { medication: "ramipril", dose: 7, unit: "mg" },
+        payload: { itemKey: "ramipril", value: 7, unit: "mg" },
       }),
     ).rejects.toThrow(HealthValidationError);
 
     const createdCatalog = (await service.createCatalogItem("user-1", {
-      type: "MEDICATION",
-      key: "amlodipine",
-      label: "Amlodipine",
+      type: "EVENT_AREA",
+      key: "sport",
+      label: "Sport",
     })) as { id: string };
 
     const updated = await service.updateCatalogItem("user-1", createdCatalog.id, {

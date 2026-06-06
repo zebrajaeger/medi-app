@@ -336,7 +336,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     },
     async (request, reply) => {
       const query = request.query as {
-        type?: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+        type?: string;
         includeInactive?: string;
       };
       const includeInactive = query.includeInactive === "true";
@@ -351,7 +351,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   app.post<{
     Body: {
-      type: "MEDICATION" | "CAFFEINE" | "EVENT_TYPE" | "CONTEXT";
+      type: string;
       key: string;
       label: string;
       metadata?: Record<string, unknown>;

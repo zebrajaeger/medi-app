@@ -601,19 +601,17 @@ function App(): JSX.Element {
     if (typeof navigator === "undefined" || typeof window === "undefined" || typeof document === "undefined") {
       return false;
     }
-    const hasMediaDevices =
-      typeof navigator.mediaDevices !== "undefined" &&
-      typeof navigator.mediaDevices.getUserMedia === "function";
     const captureSupported = "capture" in document.createElement("input");
     const userAgentMobile = /Android|iPhone|iPad|iPod|Mobile|Windows Phone|IEMobile/iu.test(
       navigator.userAgent,
     );
     const hasCoarsePointer =
       typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)").matches : false;
+    const hasTouchPoints = navigator.maxTouchPoints > 0;
     const userAgentData = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData;
-    const mobileDevice = userAgentData?.mobile === true || userAgentMobile || hasCoarsePointer;
+    const mobileDevice = userAgentData?.mobile === true || userAgentMobile || hasCoarsePointer || hasTouchPoints;
 
-    return hasMediaDevices && captureSupported && mobileDevice;
+    return captureSupported && mobileDevice;
   }, []);
 
   const activeCatalogItems = useMemo(

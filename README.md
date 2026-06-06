@@ -105,7 +105,6 @@ Multi-Provider-Verhalten:
 - Reihenfolge ist immer wie konfiguriert: zuerst `primary`, danach optional `secondary`.
 - Bei Upstream-Fehlern wird automatisch auf den naechsten konfigurierten Provider gewechselt.
 - Wenn nur `secondary` gesetzt ist, wird dieser allein genutzt.
-- Legacy-Aliase (`LLM_API_*`, `OLLAMA_*`) werden voruebergehend weiterhin akzeptiert.
 
 Bei langsamen Provider-Antworten (z. B. Ollama Cloud) erhoehe `LLM_TIMEOUT_MS` (z. B. `60000`) und ggf. `LLM_MAX_RETRIES`.
 

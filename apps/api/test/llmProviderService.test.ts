@@ -91,22 +91,6 @@ describe("LlmProviderService", () => {
     });
   });
 
-  it("keeps legacy env aliases as compatibility fallback", () => {
-    const service = LlmProviderService.fromEnvironment({
-      LLM_ENABLED: "true",
-      OLLAMA_BASE_URL: "https://legacy.example/v1",
-      OLLAMA_CLOUD_KEY: "legacy-key",
-      OLLAMA_MODEL: "legacy-model",
-    });
-
-    expect(service.getStatus()).toMatchObject({
-      enabled: true,
-      configured: true,
-      textModel: "legacy-model",
-      visionModel: "legacy-model",
-    });
-  });
-
   it("falls back to secondary provider when primary is unavailable", async () => {
     let firstProviderCalls = 0;
     let secondProviderCalls = 0;

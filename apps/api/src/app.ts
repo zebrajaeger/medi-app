@@ -190,6 +190,43 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     },
   );
 
+  app.get(
+    "/api/llm/models",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const items = await llmProviderService.listModels();
+        reply.send({ items });
+      } catch (error) {
+        if (
+          error instanceof LlmProviderDisabledError ||
+          error instanceof LlmProviderConfigError ||
+          error instanceof LlmProviderValidationError
+        ) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        if (error instanceof LlmProviderUpstreamError) {
+          request.log.warn(
+            {
+              llmError: {
+                message: error.message,
+                statusCode: error.statusCode ?? null,
+                retryable: error.retryable,
+              },
+            },
+            "LLM model list request failed",
+          );
+          reply.status(502).send({ message: "LLM-Provider Modellliste nicht erreichbar." });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
   app.post<{
     Body: {
       prompt?: string;

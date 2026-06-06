@@ -89,18 +89,22 @@ Der API-Key bleibt immer serverseitig; die Web-App bekommt ihn nie.
 | Variable | Zweck |
 | --- | --- |
 | `LLM_ENABLED` | Aktiviert/deaktiviert LLM-Funktionen (`true`/`false`) |
-| `LLM_API_BASE_URL` | Basis-URL einer OpenAI-kompatiblen API |
-| `LLM_API_KEY` | API-Key (Secret) |
-| `LLM_TEXT_MODEL` | Modellname fuer Text-/Erklaerungsanfragen |
-| `LLM_VISION_MODEL` | Modellname fuer Vision/OCR-Anfragen |
+| `LLM_API_BASE_URL` | Basis-URL des primaeren OpenAI-kompatiblen Providers |
+| `LLM_API_KEY` | API-Key (Secret, optional z. B. fuer lokales Ollama leer) |
+| `LLM_TEXT_MODEL` | Modellname fuer Text-/Erklaerungsanfragen (primaerer Provider) |
+| `LLM_VISION_MODEL` | Modellname fuer Vision/OCR-Anfragen (primaerer Provider) |
 | `LLM_TIMEOUT_MS` | Request-Timeout in Millisekunden |
-| `LLM_MAX_RETRIES` | Maximale Anzahl Retry-Versuche pro Request |
+| `LLM_MAX_RETRIES` | Maximale Anzahl Retry-Versuche pro Provider |
+| `OLLAMA_CLOUD_KEY` / `OLLAMA_API_KEY` | Optionaler API-Key fuer sekundaeren Ollama-kompatiblen Provider |
+| `OLLAMA_CLOUD_BASE_URL` / `OLLAMA_BASE_URL` | Optionale Basis-URL fuer sekundaeren Ollama-kompatiblen Provider |
+| `OLLAMA_MODEL` | Optionales Textmodell fuer sekundaeren Provider |
+| `OLLAMA_VISION_MODEL` | Optionales Visionmodell fuer sekundaeren Provider (Fallback: `OLLAMA_MODEL`) |
 
-Kompatibilitaets-Fallbacks fuer Ollama/OpenAI-kompatible Setups:
+Multi-Provider-Verhalten:
 
-- `OLLAMA_CLOUD_KEY` oder `OLLAMA_API_KEY` als Alternative zu `LLM_API_KEY`
-- `OLLAMA_BASE_URL` als Alternative zu `LLM_API_BASE_URL`
-- `OLLAMA_MODEL` als Alternative zu `LLM_TEXT_MODEL`
+- Reihenfolge ist immer wie konfiguriert: zuerst `LLM_*` (Provider `primary`), danach optional `OLLAMA_*` (Provider `ollama`).
+- Bei Upstream-Fehlern wird automatisch auf den naechsten konfigurierten Provider gewechselt.
+- Wenn nur `OLLAMA_*` gesetzt ist, wird dieser allein genutzt.
 
 Bei langsamen Provider-Antworten (z. B. Ollama Cloud) erhoehe `LLM_TIMEOUT_MS` (z. B. `60000`) und ggf. `LLM_MAX_RETRIES`.
 
@@ -185,6 +189,7 @@ Geschuetzte API-Bereiche (bereits abgesichert):
 LLM-Testendpunkte (authentifiziert):
 
 - `GET /api/llm/status` gibt Aktivierungs-/Konfigurationsstatus zurueck
+- `GET /api/llm/models` listet verfuegbare Modelle aller erreichbaren konfigurierten Provider
 - `POST /api/llm/smoke` mit `{ "prompt": "..." }` fuehrt einen echten Text-Request gegen den konfigurierten Provider aus
 
 ## Data Entry

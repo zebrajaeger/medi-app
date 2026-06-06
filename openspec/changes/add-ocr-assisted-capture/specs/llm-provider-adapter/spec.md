@@ -14,6 +14,20 @@ Das System SHALL eine einheitliche interne Adapter-Schnittstelle fuer Text- und 
 - **WHEN** unterschiedliche Feature-Services eine LLM-Anfrage stellen
 - **THEN** nutzen sie dieselbe serverseitige Adapter-Schnittstelle fuer Transport, Timeout und Retry-Verhalten
 
+### Requirement: Mehrere OpenAI-kompatible Provider mit Fallback
+Das System SHALL mehrere optional konfigurierte OpenAI-kompatible Provider in definierter Reihenfolge unterstuetzen.
+
+#### Scenario: Primaerer Provider nicht erreichbar
+- **WHEN** der primaere Provider einen retryfaehigen Upstream-Fehler liefert oder nicht erreichbar ist
+- **THEN** versucht der Adapter automatisch den naechsten konfigurierten Provider in Reihenfolge
+
+### Requirement: Modell-Discovery fuer konfigurierte Provider
+Das System SHALL eine serverseitige Modellabfrage ueber alle konfigurierten und erreichbaren Provider bereitstellen.
+
+#### Scenario: Authentifizierter Modelllistenabruf
+- **WHEN** ein authentifizierter API-Request die Modellliste anfragt
+- **THEN** liefert die API verfuegbare Modell-IDs inklusive Provider-Zuordnung ohne Secrets preiszugeben
+
 ### Requirement: Kontrolliertes Fehlerverhalten
 Das System SHALL bei Provider-Fehlern strukturierte, benutzerverstaendliche Fehler liefern, ohne vertrauliche Provider-Details zu leaken.
 

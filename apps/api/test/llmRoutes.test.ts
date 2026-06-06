@@ -151,12 +151,35 @@ describe("LLM routes", () => {
           timeoutMs: 15000,
           maxRetries: 1,
           issues: [],
+          providerCount: 1,
+          providers: [
+            {
+              name: "primary",
+              source: "llm",
+              apiBaseUrl: "https://example.com/v1",
+              textModel: "gpt-test",
+              visionModel: "vision-test",
+              configuredForText: true,
+              configuredForVision: true,
+              issues: [],
+            },
+          ],
         };
+      },
+      async listModels() {
+        return [
+          {
+            id: "gpt-test",
+            providerName: "primary",
+            ownedBy: "organization_owner",
+          },
+        ];
       },
       async requestText() {
         return {
           text: "OK",
           model: "gpt-test",
+          providerName: "primary",
           latencyMs: 123,
           attempts: 1,
         };
@@ -165,6 +188,7 @@ describe("LLM routes", () => {
         return {
           text: "VISION_OK",
           model: "vision-test",
+          providerName: "primary",
           latencyMs: 123,
           attempts: 1,
         };
@@ -198,6 +222,18 @@ describe("LLM routes", () => {
       enabled: true,
       configured: true,
       textModel: "gpt-test",
+    });
+
+    const modelsResponse = await app.inject({
+      method: "GET",
+      url: "/api/llm/models",
+      headers: {
+        cookie,
+      },
+    });
+    expect(modelsResponse.statusCode).toBe(200);
+    expect(modelsResponse.json()).toMatchObject({
+      items: [{ id: "gpt-test", providerName: "primary" }],
     });
 
     const smokeResponse = await app.inject({
@@ -242,7 +278,15 @@ describe("LLM routes", () => {
           timeoutMs: 15000,
           maxRetries: 1,
           issues: ["LLM_TEXT_MODEL fehlt."],
+          providerCount: 0,
+          providers: [],
         };
+      },
+      async listModels() {
+        if (mode === "config") {
+          throw new LlmProviderConfigError("LLM_TEXT_MODEL fehlt.");
+        }
+        throw new LlmProviderUpstreamError("Timeout", true);
       },
       async requestText() {
         if (mode === "config") {
@@ -276,6 +320,15 @@ describe("LLM routes", () => {
     });
     expect(configErrorResponse.statusCode).toBe(400);
 
+    const modelsConfigErrorResponse = await app.inject({
+      method: "GET",
+      url: "/api/llm/models",
+      headers: {
+        cookie,
+      },
+    });
+    expect(modelsConfigErrorResponse.statusCode).toBe(400);
+
     mode = "upstream";
     const upstreamErrorResponse = await app.inject({
       method: "POST",
@@ -288,6 +341,15 @@ describe("LLM routes", () => {
       },
     });
     expect(upstreamErrorResponse.statusCode).toBe(502);
+
+    const modelsUpstreamErrorResponse = await app.inject({
+      method: "GET",
+      url: "/api/llm/models",
+      headers: {
+        cookie,
+      },
+    });
+    expect(modelsUpstreamErrorResponse.statusCode).toBe(502);
 
     await app.close();
   });

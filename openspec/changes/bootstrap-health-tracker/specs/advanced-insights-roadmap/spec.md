@@ -8,11 +8,15 @@ The system SHALL support a future OCR-assisted workflow for extracting candidate
 - **THEN** the user must confirm or correct the values before they are stored as a reading
 
 ### Requirement: OpenAI-compatible LLM provider configuration
-The system SHALL support configuring an optional OpenAI-compatible LLM provider through server-side configuration including API base URL, API key, text model, vision model, timeout, and enabled status.
+The system SHALL support configuring optional OpenAI-compatible providers through server-side configuration including API base URL, API key, text model, vision model, timeout, retry count, and enabled status.
 
 #### Scenario: LLM provider is configured
 - **WHEN** the backend starts with LLM provider configuration
-- **THEN** LLM features can use the configured provider without exposing the API key to the frontend
+- **THEN** LLM features can use the configured provider chain without exposing API keys to the frontend
+
+#### Scenario: Primary provider fails and fallback exists
+- **WHEN** the primary provider is slow or unavailable
+- **THEN** the backend automatically tries the next configured provider before returning an upstream failure
 
 ### Requirement: LLM feature disablement
 The system SHALL run core data entry, analytics, and reminders without requiring an LLM provider.

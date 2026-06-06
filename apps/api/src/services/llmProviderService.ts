@@ -8,8 +8,20 @@ export interface LlmMessage {
 export interface LlmTextResult {
   text: string;
   model: string;
+  providerName: string;
   latencyMs: number;
   attempts: number;
+}
+
+export interface LlmProviderEntryStatus {
+  name: string;
+  source: "llm" | "ollama";
+  apiBaseUrl: string | null;
+  textModel: string | null;
+  visionModel: string | null;
+  configuredForText: boolean;
+  configuredForVision: boolean;
+  issues: string[];
 }
 
 export interface LlmProviderStatus {
@@ -21,10 +33,19 @@ export interface LlmProviderStatus {
   timeoutMs: number;
   maxRetries: number;
   issues: string[];
+  providerCount: number;
+  providers: LlmProviderEntryStatus[];
+}
+
+export interface LlmModelResult {
+  id: string;
+  providerName: string;
+  ownedBy: string | null;
 }
 
 export interface LlmProviderServiceContract {
   getStatus(): LlmProviderStatus;
+  listModels(): Promise<LlmModelResult[]>;
   requestText(prompt: string, options?: { systemPrompt?: string }): Promise<LlmTextResult>;
   requestVision(
     prompt: string,
@@ -33,14 +54,21 @@ export interface LlmProviderServiceContract {
   ): Promise<LlmTextResult>;
 }
 
-interface LlmProviderConfig {
-  enabled: boolean;
+interface LlmProviderEntryConfig {
+  name: string;
+  source: "llm" | "ollama";
   apiBaseUrl: string | null;
   apiKey: string | null;
   textModel: string | null;
   visionModel: string | null;
+  issues: string[];
+}
+
+interface LlmServiceConfig {
+  enabled: boolean;
   timeoutMs: number;
   maxRetries: number;
+  providers: LlmProviderEntryConfig[];
   issues: string[];
 }
 
@@ -90,57 +118,150 @@ export class LlmProviderService implements LlmProviderServiceContract {
     const timeoutMs = toIntegerInRange(env.LLM_TIMEOUT_MS, 15000, 1000, 180000);
     const maxRetries = toIntegerInRange(env.LLM_MAX_RETRIES, 1, 0, 5);
 
-    const config: LlmProviderConfig = {
-      enabled,
-      apiBaseUrl: normalizeApiBaseUrl(
-        env.LLM_API_BASE_URL ?? env.OLLAMA_BASE_URL ?? env.OLLAMA_CLOUD_BASE_URL,
-      ),
-      apiKey: normalizeSecret(env.LLM_API_KEY ?? env.OLLAMA_CLOUD_KEY ?? env.OLLAMA_API_KEY),
-      textModel: normalizeModel(env.LLM_TEXT_MODEL ?? env.OLLAMA_MODEL),
-      visionModel: normalizeModel(env.LLM_VISION_MODEL ?? env.OLLAMA_VISION_MODEL ?? env.OLLAMA_MODEL),
-      timeoutMs,
-      maxRetries,
-      issues: [],
-    };
+    const hasPrimary =
+      hasNonEmpty(env.LLM_API_BASE_URL) ||
+      hasNonEmpty(env.LLM_API_KEY) ||
+      hasNonEmpty(env.LLM_TEXT_MODEL) ||
+      hasNonEmpty(env.LLM_VISION_MODEL);
+    const hasOllama =
+      hasNonEmpty(env.OLLAMA_BASE_URL) ||
+      hasNonEmpty(env.OLLAMA_CLOUD_BASE_URL) ||
+      hasNonEmpty(env.OLLAMA_CLOUD_KEY) ||
+      hasNonEmpty(env.OLLAMA_API_KEY) ||
+      hasNonEmpty(env.OLLAMA_MODEL) ||
+      hasNonEmpty(env.OLLAMA_VISION_MODEL);
 
-    if (config.enabled) {
-      if (!config.apiBaseUrl) {
-        config.issues.push("LLM_API_BASE_URL fehlt.");
-      }
-      if (!config.apiKey) {
-        config.issues.push("LLM_API_KEY fehlt.");
-      }
-      if (!config.textModel) {
-        config.issues.push("LLM_TEXT_MODEL fehlt.");
+    const providers: LlmProviderEntryConfig[] = [];
+    if (hasPrimary || !hasOllama) {
+      providers.push(
+        createProviderEntry({
+          name: "primary",
+          source: "llm",
+          apiBaseUrl: env.LLM_API_BASE_URL,
+          apiKey: env.LLM_API_KEY,
+          textModel: env.LLM_TEXT_MODEL,
+          visionModel: env.LLM_VISION_MODEL,
+        }),
+      );
+    }
+    if (hasOllama) {
+      providers.push(
+        createProviderEntry({
+          name: "ollama",
+          source: "ollama",
+          apiBaseUrl: env.OLLAMA_BASE_URL ?? env.OLLAMA_CLOUD_BASE_URL,
+          apiKey: env.OLLAMA_CLOUD_KEY ?? env.OLLAMA_API_KEY,
+          textModel: env.OLLAMA_MODEL,
+          visionModel: env.OLLAMA_VISION_MODEL ?? env.OLLAMA_MODEL,
+        }),
+      );
+    }
+
+    const issues: string[] = [];
+    if (enabled) {
+      const hasTextProvider = providers.some((provider) => isConfiguredForText(provider));
+      if (!hasTextProvider) {
+        issues.push("Kein LLM-Provider ist fuer Textanfragen vollstaendig konfiguriert.");
       }
     }
+
+    const config: LlmServiceConfig = {
+      enabled,
+      timeoutMs,
+      maxRetries,
+      providers,
+      issues,
+    };
 
     return new LlmProviderService(config, fetchFn);
   }
 
   public constructor(
-    private readonly config: LlmProviderConfig,
+    private readonly config: LlmServiceConfig,
     private readonly fetchFn: FetchLike = fetch,
   ) {}
 
   public getStatus(): LlmProviderStatus {
+    const providers = this.config.providers.map<LlmProviderEntryStatus>((provider) => ({
+      name: provider.name,
+      source: provider.source,
+      apiBaseUrl: provider.apiBaseUrl,
+      textModel: provider.textModel,
+      visionModel: provider.visionModel,
+      configuredForText: isConfiguredForText(provider),
+      configuredForVision: isConfiguredForVision(provider),
+      issues: [...provider.issues],
+    }));
+    const firstTextProvider = providers.find((provider) => provider.configuredForText);
+    const firstVisionProvider = providers.find((provider) => provider.configuredForVision);
+
     return {
       provider: "openai-compatible",
       enabled: this.config.enabled,
       configured: this.config.enabled && this.config.issues.length === 0,
-      textModel: this.config.textModel,
-      visionModel: this.config.visionModel,
+      textModel: firstTextProvider?.textModel ?? null,
+      visionModel: firstVisionProvider?.visionModel ?? null,
       timeoutMs: this.config.timeoutMs,
       maxRetries: this.config.maxRetries,
       issues: [...this.config.issues],
+      providerCount: providers.length,
+      providers,
     };
+  }
+
+  public async listModels(): Promise<LlmModelResult[]> {
+    this.ensureEnabled();
+    const providers = this.config.providers.filter(
+      (provider) => provider.apiBaseUrl !== null,
+    );
+    if (!providers.length) {
+      throw new LlmProviderConfigError("Kein LLM-Provider mit API-URL konfiguriert.");
+    }
+
+    const items: LlmModelResult[] = [];
+    let hadUpstreamError = false;
+
+    for (const provider of providers) {
+      try {
+        const response = await this.fetchWithTimeout(
+          provider,
+          `${provider.apiBaseUrl!}/models`,
+          {
+            method: "GET",
+            headers: buildHeaders(provider),
+          },
+        );
+        if (!response.ok) {
+          hadUpstreamError = true;
+          continue;
+        }
+
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch {
+          hadUpstreamError = true;
+          continue;
+        }
+        items.push(...extractModels(payload, provider.name));
+      } catch {
+        hadUpstreamError = true;
+      }
+    }
+
+    if (!items.length && hadUpstreamError) {
+      throw new LlmProviderUpstreamError("Kein Provider konnte Modelle liefern.", true);
+    }
+
+    return items;
   }
 
   public async requestText(
     prompt: string,
     options?: { systemPrompt?: string },
   ): Promise<LlmTextResult> {
-    this.ensureReady();
+    this.ensureEnabled();
+    const providers = this.getConfiguredTextProviders();
 
     const normalizedPrompt = normalizePrompt(prompt);
     const messages: LlmMessage[] = [];
@@ -156,18 +277,37 @@ export class LlmProviderService implements LlmProviderServiceContract {
     });
 
     const startedAt = Date.now();
-    let attempts = 0;
-    const text = await this.executeWithRetry(async () => {
-      attempts += 1;
-      return this.requestChatCompletion(this.config.textModel!, messages);
-    });
+    let totalAttempts = 0;
+    let lastUpstreamError: LlmProviderUpstreamError | null = null;
 
-    return {
-      text,
-      model: this.config.textModel!,
-      latencyMs: Date.now() - startedAt,
-      attempts,
-    };
+    for (const provider of providers) {
+      try {
+        const result = await this.executeWithRetry(
+          async () => this.requestChatCompletion(provider, provider.textModel!, messages),
+          () => {
+            totalAttempts += 1;
+          },
+        );
+        return {
+          text: result,
+          model: provider.textModel!,
+          providerName: provider.name,
+          latencyMs: Date.now() - startedAt,
+          attempts: totalAttempts,
+        };
+      } catch (error) {
+        if (error instanceof LlmProviderUpstreamError) {
+          lastUpstreamError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (lastUpstreamError) {
+      throw lastUpstreamError;
+    }
+    throw new LlmProviderUpstreamError("Kein Provider lieferte eine Antwort.", true);
   }
 
   public async requestVision(
@@ -175,10 +315,8 @@ export class LlmProviderService implements LlmProviderServiceContract {
     imageUrl: string,
     options?: { systemPrompt?: string },
   ): Promise<LlmTextResult> {
-    this.ensureReady();
-    if (!this.config.visionModel) {
-      throw new LlmProviderConfigError("LLM_VISION_MODEL fehlt.");
-    }
+    this.ensureEnabled();
+    const providers = this.getConfiguredVisionProviders();
 
     const normalizedPrompt = normalizePrompt(prompt);
     const normalizedImageUrl = normalizeImageUrl(imageUrl);
@@ -206,21 +344,40 @@ export class LlmProviderService implements LlmProviderServiceContract {
     });
 
     const startedAt = Date.now();
-    let attempts = 0;
-    const text = await this.executeWithRetry(async () => {
-      attempts += 1;
-      return this.requestChatCompletion(this.config.visionModel!, messages);
-    });
+    let totalAttempts = 0;
+    let lastUpstreamError: LlmProviderUpstreamError | null = null;
 
-    return {
-      text,
-      model: this.config.visionModel,
-      latencyMs: Date.now() - startedAt,
-      attempts,
-    };
+    for (const provider of providers) {
+      try {
+        const result = await this.executeWithRetry(
+          async () => this.requestChatCompletion(provider, provider.visionModel!, messages),
+          () => {
+            totalAttempts += 1;
+          },
+        );
+        return {
+          text: result,
+          model: provider.visionModel!,
+          providerName: provider.name,
+          latencyMs: Date.now() - startedAt,
+          attempts: totalAttempts,
+        };
+      } catch (error) {
+        if (error instanceof LlmProviderUpstreamError) {
+          lastUpstreamError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (lastUpstreamError) {
+      throw lastUpstreamError;
+    }
+    throw new LlmProviderUpstreamError("Kein Provider lieferte eine Vision-Antwort.", true);
   }
 
-  private ensureReady(): void {
+  private ensureEnabled(): void {
     if (!this.config.enabled) {
       throw new LlmProviderDisabledError("LLM-Funktionen sind deaktiviert.");
     }
@@ -229,15 +386,33 @@ export class LlmProviderService implements LlmProviderServiceContract {
     }
   }
 
-  private async executeWithRetry<T>(operation: () => Promise<T>): Promise<T> {
+  private getConfiguredTextProviders(): LlmProviderEntryConfig[] {
+    const providers = this.config.providers.filter((provider) => isConfiguredForText(provider));
+    if (!providers.length) {
+      throw new LlmProviderConfigError("Kein LLM-Provider ist fuer Textanfragen konfiguriert.");
+    }
+    return providers;
+  }
+
+  private getConfiguredVisionProviders(): LlmProviderEntryConfig[] {
+    const providers = this.config.providers.filter((provider) => isConfiguredForVision(provider));
+    if (!providers.length) {
+      throw new LlmProviderConfigError("Kein LLM-Provider ist fuer Vision-Anfragen konfiguriert.");
+    }
+    return providers;
+  }
+
+  private async executeWithRetry<T>(
+    operation: () => Promise<T>,
+    onAttempt?: () => void,
+  ): Promise<T> {
     const maxAttempts = this.config.maxRetries + 1;
-    let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      onAttempt?.();
       try {
         return await operation();
       } catch (error) {
-        lastError = error;
         if (!(error instanceof LlmProviderUpstreamError) || !error.retryable || attempt >= maxAttempts) {
           throw error;
         }
@@ -245,22 +420,23 @@ export class LlmProviderService implements LlmProviderServiceContract {
       }
     }
 
-    throw lastError instanceof Error ? lastError : new Error("LLM request failed");
+    throw new LlmProviderUpstreamError("LLM request failed after retries.", true);
   }
 
-  private async requestChatCompletion(model: string, messages: unknown[]): Promise<string> {
+  private async requestChatCompletion(
+    provider: LlmProviderEntryConfig,
+    model: string,
+    messages: unknown[],
+  ): Promise<string> {
     const body = {
       model,
       messages,
       temperature: 0,
     };
 
-    const response = await this.fetchWithTimeout(`${this.config.apiBaseUrl!}/chat/completions`, {
+    const response = await this.fetchWithTimeout(provider, `${provider.apiBaseUrl!}/chat/completions`, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${this.config.apiKey!}`,
-      },
+      headers: buildHeaders(provider),
       body: JSON.stringify(body),
     });
 
@@ -287,7 +463,11 @@ export class LlmProviderService implements LlmProviderServiceContract {
     return text;
   }
 
-  private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  private async fetchWithTimeout(
+    provider: LlmProviderEntryConfig,
+    url: string,
+    init: RequestInit,
+  ): Promise<Response> {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       controller.abort();
@@ -301,11 +481,14 @@ export class LlmProviderService implements LlmProviderServiceContract {
     } catch (error) {
       if (isAbortError(error)) {
         throw new LlmProviderUpstreamError(
-          `LLM-Provider Timeout nach ${this.config.timeoutMs}ms.`,
+          `LLM-Provider '${provider.name}' Timeout nach ${this.config.timeoutMs}ms.`,
           true,
         );
       }
-      throw new LlmProviderUpstreamError("LLM-Provider ist derzeit nicht erreichbar.", true);
+      throw new LlmProviderUpstreamError(
+        `LLM-Provider '${provider.name}' ist derzeit nicht erreichbar.`,
+        true,
+      );
     } finally {
       clearTimeout(timeout);
     }
@@ -346,6 +529,35 @@ function normalizeImageUrl(value: string): string {
   } catch {
     throw new LlmProviderValidationError("Bild-URL ist ungueltig.");
   }
+}
+
+function extractModels(payload: unknown, providerName: string): LlmModelResult[] {
+  if (!payload || typeof payload !== "object" || !("data" in payload)) {
+    return [];
+  }
+  const data = payload.data;
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  return data
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+      const id = "id" in item && typeof item.id === "string" ? item.id.trim() : "";
+      if (!id) {
+        return null;
+      }
+      const ownedBy =
+        "owned_by" in item && typeof item.owned_by === "string" ? item.owned_by : null;
+      return {
+        id,
+        providerName,
+        ownedBy,
+      } satisfies LlmModelResult;
+    })
+    .filter((item): item is LlmModelResult => item !== null);
 }
 
 function extractCompletionText(payload: unknown): string | null {
@@ -457,6 +669,59 @@ function normalizeModel(value: string | undefined): string | null {
   }
   const trimmed = value.trim();
   return trimmed || null;
+}
+
+function hasNonEmpty(value: string | undefined): boolean {
+  if (typeof value !== "string") {
+    return false;
+  }
+  return value.trim().length > 0;
+}
+
+function createProviderEntry(input: {
+  name: string;
+  source: "llm" | "ollama";
+  apiBaseUrl?: string;
+  apiKey?: string;
+  textModel?: string;
+  visionModel?: string;
+}): LlmProviderEntryConfig {
+  const entry: LlmProviderEntryConfig = {
+    name: input.name,
+    source: input.source,
+    apiBaseUrl: normalizeApiBaseUrl(input.apiBaseUrl),
+    apiKey: normalizeSecret(input.apiKey),
+    textModel: normalizeModel(input.textModel),
+    visionModel: normalizeModel(input.visionModel),
+    issues: [],
+  };
+
+  if (!entry.apiBaseUrl) {
+    entry.issues.push(`${entry.name}: API-Base-URL fehlt oder ist ungueltig.`);
+  }
+  if (!entry.textModel) {
+    entry.issues.push(`${entry.name}: Textmodell fehlt.`);
+  }
+
+  return entry;
+}
+
+function isConfiguredForText(provider: LlmProviderEntryConfig): boolean {
+  return provider.apiBaseUrl !== null && provider.textModel !== null;
+}
+
+function isConfiguredForVision(provider: LlmProviderEntryConfig): boolean {
+  return provider.apiBaseUrl !== null && provider.visionModel !== null;
+}
+
+function buildHeaders(provider: LlmProviderEntryConfig): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (provider.apiKey) {
+    headers.authorization = `Bearer ${provider.apiKey}`;
+  }
+  return headers;
 }
 
 function isAbortError(error: unknown): boolean {

@@ -150,6 +150,7 @@ type OcrAnalyzeResponse = {
 };
 
 type OcrStatusState = "neutral" | "running" | "success" | "error";
+type CameraAvailabilityState = "checking" | "available" | "unavailable" | "unknown";
 
 type ReminderNotificationState =
   | "checking"
@@ -594,25 +595,21 @@ function App(): JSX.Element {
   const [newCatalogLabel, setNewCatalogLabel] = useState("");
   const [newCatalogMetadata, setNewCatalogMetadata] = useState("");
   const [ocrStatus, setOcrStatus] = useState<{ state: OcrStatusState; message: string } | null>(null);
+  const [cameraAvailability, setCameraAvailability] = useState<CameraAvailabilityState>("checking");
   const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
   const ocrRequestInFlightRef = useRef(false);
-  const cameraCaptureAvailable = useMemo(() => {
-    if (typeof navigator === "undefined" || typeof window === "undefined" || typeof document === "undefined") {
-      return false;
+  const cameraCaptureAvailable =
+    cameraAvailability === "available" || cameraAvailability === "unknown";
+  const cameraAvailabilityHint = useMemo(() => {
+    if (cameraAvailability === "unavailable") {
+      return "Keine Kamera erkannt. Du kannst weiterhin Dateien auswaehlen.";
     }
-    const captureSupported = "capture" in document.createElement("input");
-    const userAgentMobile = /Android|iPhone|iPad|iPod|Mobile|Windows Phone|IEMobile/iu.test(
-      navigator.userAgent,
-    );
-    const hasCoarsePointer =
-      typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)").matches : false;
-    const hasTouchPoints = navigator.maxTouchPoints > 0;
-    const userAgentData = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData;
-    const mobileDevice = userAgentData?.mobile === true || userAgentMobile || hasCoarsePointer || hasTouchPoints;
-
-    return captureSupported && mobileDevice;
-  }, []);
+    if (cameraAvailability === "unknown") {
+      return "Kameraerkennung im HTTP-Kontext eingeschraenkt. Versuch die Aufnahme trotzdem.";
+    }
+    return null;
+  }, [cameraAvailability]);
 
   const activeCatalogItems = useMemo(
     () => catalogItems.filter((item) => item.isActive),
@@ -680,6 +677,75 @@ function App(): JSX.Element {
     }
     return fallbackAnalyticsReadings;
   }, [analyticsSnapshot, analyticsPeriod, fallbackAnalyticsReadings]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function detectCameraAvailability(): Promise<void> {
+      if (typeof navigator === "undefined" || typeof window === "undefined" || typeof document === "undefined") {
+        if (!cancelled) {
+          setCameraAvailability("unavailable");
+        }
+        return;
+      }
+
+      const captureSupported = "capture" in document.createElement("input");
+      if (!captureSupported) {
+        if (!cancelled) {
+          setCameraAvailability("unavailable");
+        }
+        return;
+      }
+
+      if (
+        !window.isSecureContext ||
+        typeof navigator.mediaDevices === "undefined" ||
+        typeof navigator.mediaDevices.enumerateDevices !== "function"
+      ) {
+        if (!cancelled) {
+          setCameraAvailability("unknown");
+        }
+        return;
+      }
+
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const hasVideoInput = devices.some((device) => device.kind === "videoinput");
+        if (!cancelled) {
+          setCameraAvailability(hasVideoInput ? "available" : "unavailable");
+        }
+      } catch {
+        if (!cancelled) {
+          setCameraAvailability("unknown");
+        }
+      }
+    }
+
+    void detectCameraAvailability();
+
+    const mediaDevices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    const supportsDeviceEvents =
+      typeof window !== "undefined" &&
+      window.isSecureContext &&
+      typeof mediaDevices !== "undefined" &&
+      typeof mediaDevices.addEventListener === "function" &&
+      typeof mediaDevices.removeEventListener === "function";
+
+    if (supportsDeviceEvents) {
+      const onDeviceChange = () => {
+        void detectCameraAvailability();
+      };
+      mediaDevices.addEventListener("devicechange", onDeviceChange);
+      return () => {
+        cancelled = true;
+        mediaDevices.removeEventListener("devicechange", onDeviceChange);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const fallbackAnalyticsEvents = useMemo(() => {
     if (!analyticsPeriodStart) {
@@ -1795,6 +1861,10 @@ function App(): JSX.Element {
   }
 
   function handleOpenCameraPicker(): void {
+    if (!cameraCaptureAvailable) {
+      setOcrStatus({ state: "error", message: "Keine verfuegbare Kamera erkannt." });
+      return;
+    }
     cameraFileInputRef.current?.click();
   }
 
@@ -2276,8 +2346,8 @@ function App(): JSX.Element {
                   Datei waehlen
                 </button>
               </div>
-              {!cameraCaptureAvailable ? (
-                <p className="muted-text">Kamera-API nicht verfuegbar. Du kannst weiterhin Dateien auswaehlen.</p>
+              {cameraAvailabilityHint ? (
+                <p className="muted-text">{cameraAvailabilityHint}</p>
               ) : null}
               <input
                 ref={cameraFileInputRef}

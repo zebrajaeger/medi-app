@@ -45,7 +45,7 @@
 ## 6. Analytics MVP
 
 - [x] 6.1 Implement period filtering for day, week, month, and all-time.
-- [ ] 6.2 Implement backend queries for readings, events, and summary statistics in selected periods.
+- [x] 6.2 Implement backend queries for readings, events, and summary statistics in selected periods.
 - [x] 6.3 Build charts for systolic pressure, diastolic pressure, and pulse over time.
 - [x] 6.4 Overlay or align configured events (across event areas) with readings for manual comparison.
 - [ ] 6.5 Add analytics tests for period boundaries, empty states, and summary calculations.

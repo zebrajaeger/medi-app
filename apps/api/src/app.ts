@@ -442,10 +442,20 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     {
       preHandler: app.authenticate,
     },
-    async () => {
-      return {
-        summary: null,
-      };
+    async (request, reply) => {
+      try {
+        const query = request.query as { period?: string };
+        const result = await healthRecordService.getAnalytics(request.authUser!.id, {
+          period: query.period,
+        });
+        reply.send(result);
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
     },
   );
 

@@ -84,6 +84,28 @@ describe("Authentication routes", () => {
     async deleteCatalogItem() {
       return true;
     },
+    async getAnalytics() {
+      return {
+        period: "week",
+        from: null,
+        to: new Date().toISOString(),
+        readings: [],
+        events: [],
+        summary: {
+          period: "week",
+          periodStart: null,
+          periodEnd: new Date().toISOString(),
+          readingCount: 0,
+          eventCount: 0,
+          highReadings: 0,
+          avgSystolic: null,
+          avgDiastolic: null,
+          avgPulse: null,
+          minSystolic: null,
+          maxSystolic: null,
+        },
+      };
+    },
   };
 
   it("allows valid login and rejects invalid credentials", async () => {

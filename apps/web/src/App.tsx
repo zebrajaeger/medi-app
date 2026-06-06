@@ -52,6 +52,29 @@ type ChartPoint = {
   pulse: number;
 };
 
+type AnalyticsSummaryPayload = {
+  period: AnalyticsPeriod;
+  periodStart: string | null;
+  periodEnd: string;
+  readingCount: number;
+  eventCount: number;
+  highReadings: number;
+  avgSystolic: number | null;
+  avgDiastolic: number | null;
+  avgPulse: number | null;
+  minSystolic: number | null;
+  maxSystolic: number | null;
+};
+
+type AnalyticsSnapshotResponse = {
+  period: AnalyticsPeriod;
+  from: string | null;
+  to: string;
+  readings: ReadingItem[];
+  events: EventItem[];
+  summary: AnalyticsSummaryPayload;
+};
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
 const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
@@ -216,6 +239,8 @@ function App(): JSX.Element {
   const [eventUnit, setEventUnit] = useState("");
   const [eventOccurredAt, setEventOccurredAt] = useState(getLocalNowDateTimeValue());
   const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>("week");
+  const [analyticsSnapshot, setAnalyticsSnapshot] = useState<AnalyticsSnapshotResponse | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [catalogTypeFilter, setCatalogTypeFilter] = useState<CatalogType>(EVENT_AREA_TYPE);
   const [catalogLabelDrafts, setCatalogLabelDrafts] = useState<Record<string, string>>({});
   const [catalogMetadataDrafts, setCatalogMetadataDrafts] = useState<Record<string, string>>({});
@@ -261,8 +286,19 @@ function App(): JSX.Element {
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [catalogItems, catalogTypeFilter]);
 
-  const analyticsPeriodStart = useMemo(() => getPeriodStart(analyticsPeriod, new Date()), [analyticsPeriod]);
-  const analyticsReadings = useMemo(() => {
+  const fallbackAnalyticsPeriodStart = useMemo(
+    () => getPeriodStart(analyticsPeriod, new Date()),
+    [analyticsPeriod],
+  );
+  const analyticsPeriodStart = useMemo(() => {
+    const serverStart = analyticsSnapshot?.period === analyticsPeriod ? analyticsSnapshot.from : null;
+    if (serverStart) {
+      return parseIsoDate(serverStart);
+    }
+    return fallbackAnalyticsPeriodStart;
+  }, [analyticsSnapshot, analyticsPeriod, fallbackAnalyticsPeriodStart]);
+
+  const fallbackAnalyticsReadings = useMemo(() => {
     if (!analyticsPeriodStart) {
       return readings;
     }
@@ -272,7 +308,14 @@ function App(): JSX.Element {
       return measuredAt ? measuredAt >= analyticsPeriodStart : false;
     });
   }, [readings, analyticsPeriodStart]);
-  const analyticsEvents = useMemo(() => {
+  const analyticsReadings = useMemo(() => {
+    if (analyticsSnapshot?.period === analyticsPeriod) {
+      return analyticsSnapshot.readings;
+    }
+    return fallbackAnalyticsReadings;
+  }, [analyticsSnapshot, analyticsPeriod, fallbackAnalyticsReadings]);
+
+  const fallbackAnalyticsEvents = useMemo(() => {
     if (!analyticsPeriodStart) {
       return events;
     }
@@ -282,6 +325,12 @@ function App(): JSX.Element {
       return occurredAt ? occurredAt >= analyticsPeriodStart : false;
     });
   }, [events, analyticsPeriodStart]);
+  const analyticsEvents = useMemo(() => {
+    if (analyticsSnapshot?.period === analyticsPeriod) {
+      return analyticsSnapshot.events;
+    }
+    return fallbackAnalyticsEvents;
+  }, [analyticsSnapshot, analyticsPeriod, fallbackAnalyticsEvents]);
 
   const areaLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -304,7 +353,28 @@ function App(): JSX.Element {
     return map;
   }, [catalogItems]);
 
+  const analyticsSummary = useMemo(() => {
+    if (analyticsSnapshot?.period !== analyticsPeriod) {
+      return null;
+    }
+    return analyticsSnapshot.summary;
+  }, [analyticsSnapshot, analyticsPeriod]);
+
   const readingStats = useMemo(() => {
+    if (analyticsSummary) {
+      if (analyticsSummary.readingCount === 0) {
+        return null;
+      }
+      return {
+        count: analyticsSummary.readingCount,
+        avgSystolic: analyticsSummary.avgSystolic ?? 0,
+        avgDiastolic: analyticsSummary.avgDiastolic ?? 0,
+        avgPulse: analyticsSummary.avgPulse ?? 0,
+        maxSystolic: analyticsSummary.maxSystolic ?? 0,
+        minSystolic: analyticsSummary.minSystolic ?? 0,
+      };
+    }
+
     if (analyticsReadings.length === 0) {
       return null;
     }
@@ -321,14 +391,22 @@ function App(): JSX.Element {
       maxSystolic: Math.max(...systolicValues),
       minSystolic: Math.min(...systolicValues),
     };
-  }, [analyticsReadings]);
+  }, [analyticsSummary, analyticsReadings]);
 
   const analyticsHighlights = useMemo(() => {
+    if (analyticsSummary) {
+      return {
+        totalEvents: analyticsSummary.eventCount,
+        eventAreasUsed: new Set(analyticsEvents.map((item) => item.type)).size,
+        highReadings: analyticsSummary.highReadings,
+      };
+    }
+
     const totalEvents = analyticsEvents.length;
     const eventAreasUsed = new Set(analyticsEvents.map((item) => item.type)).size;
     const highReadings = analyticsReadings.filter((item) => item.systolic >= 140 || item.diastolic >= 90).length;
     return { totalEvents, eventAreasUsed, highReadings };
-  }, [analyticsEvents, analyticsReadings]);
+  }, [analyticsSummary, analyticsEvents, analyticsReadings]);
 
   const readingEventOverlay = useMemo(() => {
     const windowMs = 4 * 60 * 60 * 1000;
@@ -606,6 +684,27 @@ function App(): JSX.Element {
     return catalogMetadataDrafts[item.id] ?? metadataToJsonText(item.metadata);
   }
 
+  async function loadAnalyticsData(period: AnalyticsPeriod): Promise<void> {
+    if (!user) {
+      return;
+    }
+
+    setAnalyticsLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/analytics/summary?period=${period}`, {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        return;
+      }
+
+      const payload = (await response.json()) as AnalyticsSnapshotResponse;
+      setAnalyticsSnapshot(payload);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }
+
   async function loadHealthData(): Promise<void> {
     if (!user) {
       return;
@@ -635,6 +734,8 @@ function App(): JSX.Element {
       const payload = (await catalogResponse.json()) as { items: CatalogItem[] };
       setCatalogItems(payload.items ?? []);
     }
+
+    await loadAnalyticsData(analyticsPeriod);
   }
 
   useEffect(() => {
@@ -664,10 +765,18 @@ function App(): JSX.Element {
 
   useEffect(() => {
     if (!user) {
+      setAnalyticsSnapshot(null);
       return;
     }
     void loadHealthData();
   }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    void loadAnalyticsData(analyticsPeriod);
+  }, [user, analyticsPeriod]);
 
   useEffect(() => {
     if (!eventAreas.length) {
@@ -798,6 +907,7 @@ function App(): JSX.Element {
       setReadings([]);
       setEvents([]);
       setCatalogItems([]);
+      setAnalyticsSnapshot(null);
       setCurrentPage("capture");
       setCaptureView("overview");
       setMenuOpen(false);
@@ -1291,9 +1401,10 @@ function App(): JSX.Element {
   }
 
   function renderAnalyticsPage(): JSX.Element {
+    const periodEnd = analyticsSummary?.periodEnd ? new Date(analyticsSummary.periodEnd) : new Date();
     const periodInfo =
       analyticsPeriodStart !== null
-        ? `Ab ${analyticsPeriodStart.toLocaleDateString()} bis jetzt`
+        ? `Ab ${analyticsPeriodStart.toLocaleDateString()} bis ${periodEnd.toLocaleDateString()}`
         : "Gesamter verfuegbarer Zeitraum";
 
     return (
@@ -1315,6 +1426,7 @@ function App(): JSX.Element {
             ))}
           </div>
           <p className="muted-text">{periodInfo}</p>
+          {analyticsLoading ? <p className="muted-text">Server-Auswertung wird aktualisiert...</p> : null}
         </section>
 
         <section className="page-panel">

@@ -64,6 +64,31 @@ export interface CatalogUpdateInput {
   isActive?: boolean;
 }
 
+export type AnalyticsPeriod = "day" | "week" | "month" | "all";
+
+export interface AnalyticsSummary {
+  period: AnalyticsPeriod;
+  periodStart: string | null;
+  periodEnd: string;
+  readingCount: number;
+  eventCount: number;
+  highReadings: number;
+  avgSystolic: number | null;
+  avgDiastolic: number | null;
+  avgPulse: number | null;
+  minSystolic: number | null;
+  maxSystolic: number | null;
+}
+
+export interface AnalyticsResult {
+  period: AnalyticsPeriod;
+  from: string | null;
+  to: string;
+  readings: unknown[];
+  events: unknown[];
+  summary: AnalyticsSummary;
+}
+
 interface ReadingDataStore {
   create(args: {
     data: {
@@ -186,6 +211,7 @@ export interface HealthRecordServiceContract {
   createCatalogItem(userId: string, input: CatalogCreateInput): Promise<unknown>;
   updateCatalogItem(userId: string, catalogId: string, input: CatalogUpdateInput): Promise<boolean>;
   deleteCatalogItem(userId: string, catalogId: string): Promise<boolean>;
+  getAnalytics(userId: string, options?: { period?: string }): Promise<AnalyticsResult>;
 }
 
 export class HealthRecordService implements HealthRecordServiceContract {
@@ -431,6 +457,76 @@ export class HealthRecordService implements HealthRecordServiceContract {
     return result.count > 0;
   }
 
+  public async getAnalytics(
+    userId: string,
+    options?: { period?: string },
+  ): Promise<AnalyticsResult> {
+    const period = parseAnalyticsPeriod(options?.period);
+    const range = resolveAnalyticsRange(period, new Date());
+    const rangeWhere = range.from
+      ? {
+          gte: range.from,
+          lte: range.to,
+        }
+      : {
+          lte: range.to,
+        };
+
+    const [readings, events] = await Promise.all([
+      this.readingStore.findMany({
+        where: {
+          userId,
+          measuredAt: rangeWhere,
+        },
+        orderBy: {
+          measuredAt: "desc",
+        },
+      }),
+      this.eventStore.findMany({
+        where: {
+          userId,
+          occurredAt: rangeWhere,
+        },
+        orderBy: {
+          occurredAt: "desc",
+        },
+      }),
+    ]);
+
+    const readingMetrics = readings.map((item) => ({
+      systolic: getNumericField(item, "systolic"),
+      diastolic: getNumericField(item, "diastolic"),
+      pulse: getNumericField(item, "pulse"),
+    }));
+    const systolicValues = readingMetrics.map((item) => item.systolic);
+    const diastolicValues = readingMetrics.map((item) => item.diastolic);
+    const pulseValues = readingMetrics.map((item) => item.pulse);
+    const highReadings = readingMetrics.filter(
+      (item) => item.systolic >= 140 || item.diastolic >= 90,
+    ).length;
+
+    return {
+      period,
+      from: range.from?.toISOString() ?? null,
+      to: range.to.toISOString(),
+      readings,
+      events,
+      summary: {
+        period,
+        periodStart: range.from?.toISOString() ?? null,
+        periodEnd: range.to.toISOString(),
+        readingCount: readings.length,
+        eventCount: events.length,
+        highReadings,
+        avgSystolic: average(systolicValues),
+        avgDiastolic: average(diastolicValues),
+        avgPulse: average(pulseValues),
+        minSystolic: systolicValues.length ? Math.min(...systolicValues) : null,
+        maxSystolic: systolicValues.length ? Math.max(...systolicValues) : null,
+      },
+    };
+  }
+
   private async assertCatalogKeyExists(
     userId: string,
     type: string,
@@ -507,6 +603,59 @@ function parseDateTime(value: string, fieldName: string): Date {
     throw new HealthValidationError(`Invalid datetime for field '${fieldName}'`);
   }
   return parsed;
+}
+
+function parseAnalyticsPeriod(value: string | undefined): AnalyticsPeriod {
+  if (!value) {
+    return "week";
+  }
+
+  if (value === "day" || value === "week" || value === "month" || value === "all") {
+    return value;
+  }
+
+  throw new HealthValidationError("Invalid analytics period");
+}
+
+function resolveAnalyticsRange(
+  period: AnalyticsPeriod,
+  now: Date,
+): { from: Date | null; to: Date } {
+  const end = new Date(now);
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+
+  if (period === "day") {
+    return { from: start, to: end };
+  }
+
+  if (period === "week") {
+    start.setDate(start.getDate() - 6);
+    return { from: start, to: end };
+  }
+
+  if (period === "month") {
+    start.setDate(start.getDate() - 29);
+    return { from: start, to: end };
+  }
+
+  return { from: null, to: end };
+}
+
+function getNumericField(source: unknown, key: "systolic" | "diastolic" | "pulse"): number {
+  if (!source || typeof source !== "object") {
+    return 0;
+  }
+  const value = (source as Record<string, unknown>)[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function average(values: number[]): number | null {
+  if (values.length === 0) {
+    return null;
+  }
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return total / values.length;
 }
 
 function parseReadingSource(source?: string): ReadingSource {

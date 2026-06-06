@@ -391,4 +391,49 @@ describe("HealthRecordService", () => {
     const deleted = await service.deleteCatalogItem("user-1", createdCatalog.id);
     expect(deleted).toBe(true);
   });
+
+  it("returns period-based analytics with summary values", async () => {
+    const service = createInMemoryHealthService();
+    const now = Date.now();
+    const withinDay = new Date(now - 60 * 60 * 1000).toISOString();
+    const olderThanWeek = new Date(now - 10 * 24 * 60 * 60 * 1000).toISOString();
+
+    await service.createReading("user-1", {
+      systolic: 150,
+      diastolic: 95,
+      pulse: 78,
+      measuredAt: withinDay,
+      source: "MANUAL",
+    });
+    await service.createReading("user-1", {
+      systolic: 122,
+      diastolic: 79,
+      pulse: 68,
+      measuredAt: olderThanWeek,
+      source: "MANUAL",
+    });
+
+    await service.createEvent("user-1", {
+      type: "medikament",
+      occurredAt: withinDay,
+      payload: { itemKey: "ramipril", value: 5, unit: "mg" },
+    });
+    await service.createEvent("user-1", {
+      type: "koffein",
+      occurredAt: olderThanWeek,
+      payload: { itemKey: "espresso", value: 1, unit: "Tasse" },
+    });
+
+    const dayAnalytics = await service.getAnalytics("user-1", { period: "day" });
+    expect(dayAnalytics.readings).toHaveLength(1);
+    expect(dayAnalytics.events).toHaveLength(1);
+    expect(dayAnalytics.summary.readingCount).toBe(1);
+    expect(dayAnalytics.summary.eventCount).toBe(1);
+    expect(dayAnalytics.summary.highReadings).toBe(1);
+    expect(dayAnalytics.summary.avgSystolic).toBe(150);
+    expect(dayAnalytics.summary.avgDiastolic).toBe(95);
+    expect(dayAnalytics.summary.avgPulse).toBe(78);
+    expect(dayAnalytics.summary.minSystolic).toBe(150);
+    expect(dayAnalytics.summary.maxSystolic).toBe(150);
+  });
 });

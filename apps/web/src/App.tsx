@@ -154,6 +154,14 @@ function getLocalNowDateTimeValue(): string {
   return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+function toIsoDateTimeValue(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return new Date().toISOString();
+  }
+  return parsed.toISOString();
+}
+
 function App(): JSX.Element {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -176,9 +184,11 @@ function App(): JSX.Element {
   const [medicationKey, setMedicationKey] = useState("");
   const [medicationDose, setMedicationDose] = useState("5");
   const [medicationUnit, setMedicationUnit] = useState("mg");
+  const [medicationOccurredAt, setMedicationOccurredAt] = useState(getLocalNowDateTimeValue());
   const [caffeineKey, setCaffeineKey] = useState("");
   const [caffeineAmount, setCaffeineAmount] = useState("1");
   const [caffeineUnit, setCaffeineUnit] = useState("serving");
+  const [caffeineOccurredAt, setCaffeineOccurredAt] = useState(getLocalNowDateTimeValue());
   const [catalogTypeFilter, setCatalogTypeFilter] = useState<CatalogType>("MEDICATION");
   const [catalogLabelDrafts, setCatalogLabelDrafts] = useState<Record<string, string>>({});
   const [catalogMetadataDrafts, setCatalogMetadataDrafts] = useState<Record<string, string>>({});
@@ -474,7 +484,7 @@ function App(): JSX.Element {
           systolic: Number(readingSystolic),
           diastolic: Number(readingDiastolic),
           pulse: Number(readingPulse),
-          measuredAt: new Date(readingMeasuredAt).toISOString(),
+          measuredAt: toIsoDateTimeValue(readingMeasuredAt),
           contexts: readingContextKeys,
           notes: readingNotes || undefined,
           source: "MANUAL",
@@ -507,7 +517,7 @@ function App(): JSX.Element {
         },
         body: JSON.stringify({
           type: medicationEventTypeKey,
-          occurredAt: new Date().toISOString(),
+          occurredAt: toIsoDateTimeValue(medicationOccurredAt),
           payload: {
             medication: medicationKey,
             dose: Number(medicationDose),
@@ -542,7 +552,7 @@ function App(): JSX.Element {
         },
         body: JSON.stringify({
           type: caffeineEventTypeKey,
-          occurredAt: new Date().toISOString(),
+          occurredAt: toIsoDateTimeValue(caffeineOccurredAt),
           payload: {
             caffeineType: caffeineKey,
             amount: Number(caffeineAmount),
@@ -885,6 +895,27 @@ function App(): JSX.Element {
                 </label>
               </>
             )}
+            <label>
+              Zeitpunkt
+              <div className="datetime-input-row">
+                <input
+                  type="datetime-local"
+                  value={medicationOccurredAt}
+                  onChange={(value) => {
+                    setMedicationOccurredAt(value.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button-secondary datetime-now-button"
+                  onClick={() => {
+                    setMedicationOccurredAt(getLocalNowDateTimeValue());
+                  }}
+                >
+                  Jetzt
+                </button>
+              </div>
+            </label>
             <button type="submit" disabled={submitting || !medications.length}>
               Medikament speichern
             </button>
@@ -943,6 +974,27 @@ function App(): JSX.Element {
                   setCaffeineUnit(event.target.value);
                 }}
               />
+            </label>
+            <label>
+              Zeitpunkt
+              <div className="datetime-input-row">
+                <input
+                  type="datetime-local"
+                  value={caffeineOccurredAt}
+                  onChange={(value) => {
+                    setCaffeineOccurredAt(value.target.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="button-secondary datetime-now-button"
+                  onClick={() => {
+                    setCaffeineOccurredAt(getLocalNowDateTimeValue());
+                  }}
+                >
+                  Jetzt
+                </button>
+              </div>
             </label>
             <button type="submit" disabled={submitting || !caffeineOptions.length}>
               Koffein speichern

@@ -197,4 +197,50 @@ describe("LlmProviderService", () => {
 
     await expect(service.listModels()).rejects.toThrow(LlmProviderUpstreamError);
   });
+
+  it("accepts base URLs without /v1 for model and chat endpoints", async () => {
+    const requestedUrls: string[] = [];
+    const service = LlmProviderService.fromEnvironment(
+      {
+        LLM_ENABLED: "true",
+        LLM_PRIMARY_BASE_URL: "https://primary.example",
+        LLM_PRIMARY_TEXT_MODEL: "primary-model",
+      },
+      async (url) => {
+        const requestUrl = typeof url === "string" ? url : url.toString();
+        requestedUrls.push(requestUrl);
+        if (requestUrl === "https://primary.example/v1/models") {
+          return new Response(
+            JSON.stringify({
+              data: [{ id: "primary-model", owned_by: "owner-primary" }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (requestUrl === "https://primary.example/v1/chat/completions") {
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: "OK" } }],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
+      },
+    );
+
+    const models = await service.listModels();
+    const result = await service.requestText("Sag OK.");
+
+    expect(models).toEqual([
+      {
+        id: "primary-model",
+        providerName: "primary",
+        ownedBy: "owner-primary",
+      },
+    ]);
+    expect(result.text).toBe("OK");
+    expect(requestedUrls).toContain("https://primary.example/v1/models");
+    expect(requestedUrls).toContain("https://primary.example/v1/chat/completions");
+  });
 });

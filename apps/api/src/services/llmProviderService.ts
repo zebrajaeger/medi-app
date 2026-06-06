@@ -227,36 +227,49 @@ export class LlmProviderService implements LlmProviderServiceContract {
 
     const items: LlmModelResult[] = [];
     let hadUpstreamError = false;
+    let hadSuccessfulProvider = false;
 
     for (const provider of providers) {
-      try {
-        const response = await this.fetchWithTimeout(
-          provider,
-          `${provider.apiBaseUrl!}/models`,
-          {
-            method: "GET",
-            headers: buildHeaders(provider),
-          },
-        );
-        if (!response.ok) {
-          hadUpstreamError = true;
-          continue;
-        }
-
-        let payload: unknown;
+      const modelUrls = buildEndpointCandidates(provider.apiBaseUrl!, "/models");
+      for (const modelUrl of modelUrls) {
         try {
-          payload = await response.json();
+          const response = await this.fetchWithTimeout(
+            provider,
+            modelUrl,
+            {
+              method: "GET",
+              headers: buildHeaders(provider),
+            },
+          );
+          if (!response.ok) {
+            hadUpstreamError = true;
+            continue;
+          }
+
+          let payload: unknown;
+          try {
+            payload = await response.json();
+          } catch {
+            hadUpstreamError = true;
+            continue;
+          }
+
+          if (!isModelListPayload(payload)) {
+            hadUpstreamError = true;
+            continue;
+          }
+
+          items.push(...extractModels(payload, provider.name));
+          hadSuccessfulProvider = true;
+          break;
         } catch {
           hadUpstreamError = true;
           continue;
         }
-        items.push(...extractModels(payload, provider.name));
-      } catch {
-        hadUpstreamError = true;
       }
     }
 
-    if (!items.length && hadUpstreamError) {
+    if (!hadSuccessfulProvider && hadUpstreamError) {
       throw new LlmProviderUpstreamError("Kein Provider konnte Modelle liefern.", true);
     }
 
@@ -441,33 +454,46 @@ export class LlmProviderService implements LlmProviderServiceContract {
       temperature: 0,
     };
 
-    const response = await this.fetchWithTimeout(provider, `${provider.apiBaseUrl!}/chat/completions`, {
-      method: "POST",
-      headers: buildHeaders(provider),
-      body: JSON.stringify(body),
-    });
+    const completionUrls = buildEndpointCandidates(provider.apiBaseUrl!, "/chat/completions");
+    let lastError: LlmProviderUpstreamError | null = null;
 
-    if (!response.ok) {
-      const isRetryable = response.status >= 500 || response.status === 429 || response.status === 408;
-      throw new LlmProviderUpstreamError(
-        `LLM-Provider antwortete mit Status ${response.status}.`,
-        isRetryable,
-        response.status,
-      );
+    for (const completionUrl of completionUrls) {
+      const response = await this.fetchWithTimeout(provider, completionUrl, {
+        method: "POST",
+        headers: buildHeaders(provider),
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        const isRetryable = response.status >= 500 || response.status === 429 || response.status === 408;
+        lastError = new LlmProviderUpstreamError(
+          `LLM-Provider antwortete mit Status ${response.status}.`,
+          isRetryable,
+          response.status,
+        );
+        continue;
+      }
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        lastError = new LlmProviderUpstreamError("LLM-Provider lieferte kein gueltiges JSON.", false);
+        continue;
+      }
+
+      const text = extractCompletionText(payload);
+      if (!text) {
+        lastError = new LlmProviderUpstreamError("LLM-Provider lieferte keinen Textinhalt.", false);
+        continue;
+      }
+      return text;
     }
 
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new LlmProviderUpstreamError("LLM-Provider lieferte kein gueltiges JSON.", false);
+    if (lastError) {
+      throw lastError;
     }
-
-    const text = extractCompletionText(payload);
-    if (!text) {
-      throw new LlmProviderUpstreamError("LLM-Provider lieferte keinen Textinhalt.", false);
-    }
-    return text;
+    throw new LlmProviderUpstreamError("LLM-Provider lieferte keine gueltige Completion.", false);
   }
 
   private async fetchWithTimeout(
@@ -567,6 +593,13 @@ function extractModels(payload: unknown, providerName: string): LlmModelResult[]
     .filter((item): item is LlmModelResult => item !== null);
 }
 
+function isModelListPayload(payload: unknown): payload is { data: unknown[] } {
+  if (!payload || typeof payload !== "object" || !("data" in payload)) {
+    return false;
+  }
+  return Array.isArray(payload.data);
+}
+
 function extractCompletionText(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") {
     return null;
@@ -660,6 +693,16 @@ function normalizeApiBaseUrl(value: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function buildEndpointCandidates(apiBaseUrl: string, endpointPath: string): string[] {
+  const normalizedBase = apiBaseUrl.replace(/\/$/, "");
+  const normalizedPath = endpointPath.startsWith("/") ? endpointPath : `/${endpointPath}`;
+  const candidates =
+    normalizedBase.endsWith("/v1")
+      ? [`${normalizedBase}${normalizedPath}`]
+      : [`${normalizedBase}/v1${normalizedPath}`, `${normalizedBase}${normalizedPath}`];
+  return Array.from(new Set(candidates));
 }
 
 function normalizeSecret(value: string | undefined): string | null {

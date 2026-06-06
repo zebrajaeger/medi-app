@@ -105,6 +105,7 @@ Multi-Provider-Verhalten:
 - Reihenfolge ist immer wie konfiguriert: zuerst `primary`, danach optional `secondary`.
 - Bei Upstream-Fehlern wird automatisch auf den naechsten konfigurierten Provider gewechselt.
 - Wenn nur `secondary` gesetzt ist, wird dieser allein genutzt.
+- Base-URL darf mit oder ohne `/v1` gesetzt werden; die API prueft automatisch beide OpenAI-kompatiblen Pfadvarianten.
 
 Bei langsamen Provider-Antworten (z. B. Ollama Cloud) erhoehe `LLM_TIMEOUT_MS` (z. B. `60000`) und ggf. `LLM_MAX_RETRIES`.
 

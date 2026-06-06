@@ -146,6 +146,10 @@ function average(values: number[]): number {
   return total / values.length;
 }
 
+function sanitizeShortNumericInput(value: string): string {
+  return value.replace(/\D/g, "").slice(0, 3);
+}
+
 function App(): JSX.Element {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -680,36 +684,44 @@ function App(): JSX.Element {
             </button>
           </div>
           <form className="auth-form" onSubmit={(event) => void handleCreateReading(event)}>
-            <label>
-              Systolisch
-              <input
-                inputMode="numeric"
-                value={readingSystolic}
-                onChange={(value) => {
-                  setReadingSystolic(value.target.value);
-                }}
-              />
-            </label>
-            <label>
-              Diastolisch
-              <input
-                inputMode="numeric"
-                value={readingDiastolic}
-                onChange={(value) => {
-                  setReadingDiastolic(value.target.value);
-                }}
-              />
-            </label>
-            <label>
-              Puls
-              <input
-                inputMode="numeric"
-                value={readingPulse}
-                onChange={(value) => {
-                  setReadingPulse(value.target.value);
-                }}
-              />
-            </label>
+            <div className="vitals-grid">
+              <label className="vital-field">
+                Systolisch
+                <input
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={3}
+                  value={readingSystolic}
+                  onChange={(value) => {
+                    setReadingSystolic(sanitizeShortNumericInput(value.target.value));
+                  }}
+                />
+              </label>
+              <label className="vital-field">
+                Diastolisch
+                <input
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={3}
+                  value={readingDiastolic}
+                  onChange={(value) => {
+                    setReadingDiastolic(sanitizeShortNumericInput(value.target.value));
+                  }}
+                />
+              </label>
+              <label className="vital-field">
+                Puls
+                <input
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={3}
+                  value={readingPulse}
+                  onChange={(value) => {
+                    setReadingPulse(sanitizeShortNumericInput(value.target.value));
+                  }}
+                />
+              </label>
+            </div>
             <label>
               Zeitpunkt
               <input

@@ -199,7 +199,7 @@ Die Dateneingabe nutzt aktive Katalogwerte konsistent:
 - Docker Compose production config check
   `docker compose -f docker-compose.prod.yml config`
 - backup and restore verification
-  planned in deployment tasks
+  see "Backup and Restore" section below
 
 ## Deployment
 
@@ -220,4 +220,26 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up --build -d
 Default web URL in that setup: `http://localhost:8080`
 
 The compose flow runs one-shot services for migrations and required seed data before API/web startup.
-Backup and restore commands are documented in the next deployment tasks.
+
+## Backup and Restore
+
+Backup (custom format, suitable for `pg_restore`):
+
+```bash
+mkdir -p backups
+docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > backups/medi_app.dump
+```
+
+Restore (destructive for existing data in target DB):
+
+```bash
+cat backups/medi_app.dump | docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T db sh -lc 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges'
+```
+
+Optional quick check after restore:
+
+```bash
+docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) FROM \"BloodPressureReading\";"'
+```
+
+Hinweis: Vor einem Restore sollten API/web gestoppt werden, um Schreibzugriffe waehrend des Imports zu vermeiden.

@@ -471,6 +471,61 @@ h3 {
   gap: 0.8rem;
 }
 
+.analytics-period-row {
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.6rem;
+}
+
+.insight-list,
+.overlay-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.insight-list li,
+.overlay-list li {
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.55rem 0.65rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.insight-list li span {
+  color: #2f5050;
+  font-size: 0.9rem;
+}
+
+.overlay-reading-head {
+  color: #1f3d3d;
+  font-size: 0.92rem;
+}
+
+.overlay-event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.overlay-event-list li {
+  border: none;
+  border-top: 1px solid #e4efed;
+  border-radius: 0;
+  padding: 0.35rem 0 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  color: #2f5050;
+  font-size: 0.88rem;
+}
+
 .catalog-type-row {
   display: flex;
   gap: 0.45rem;
@@ -589,6 +644,10 @@ h3 {
 
   .simple-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analytics-period-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .top-actions {

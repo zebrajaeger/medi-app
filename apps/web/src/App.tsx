@@ -8,6 +8,7 @@ type AuthUser = {
 type CatalogType = string;
 type PageKey = "capture" | "analytics" | "settings";
 type CaptureView = "overview" | "reading" | "event";
+type AnalyticsPeriod = "day" | "week" | "month" | "all";
 
 type CatalogItem = {
   id: string;
@@ -46,6 +47,12 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001
 const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
 const EVENT_ITEM_PREFIX = "EVENT_ITEM:";
+const ANALYTICS_PERIODS: Array<{ key: AnalyticsPeriod; label: string }> = [
+  { key: "day", label: "Tag" },
+  { key: "week", label: "Woche" },
+  { key: "month", label: "Monat" },
+  { key: "all", label: "Alles" },
+];
 
 async function fetchCurrentUser(): Promise<AuthUser | null> {
   const response = await fetch(`${API_BASE_URL}/auth/me`, {
@@ -143,6 +150,28 @@ function toIsoDateTimeValue(value: string): string {
   return parsed.toISOString();
 }
 
+function parseIsoDate(value: string): Date | null {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function getPeriodStart(period: AnalyticsPeriod, now: Date): Date | null {
+  if (period === "all") {
+    return null;
+  }
+
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+
+  if (period === "week") {
+    start.setDate(start.getDate() - 6);
+  } else if (period === "month") {
+    start.setDate(start.getDate() - 29);
+  }
+
+  return start;
+}
+
 function App(): JSX.Element {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -167,6 +196,7 @@ function App(): JSX.Element {
   const [eventValue, setEventValue] = useState("1");
   const [eventUnit, setEventUnit] = useState("");
   const [eventOccurredAt, setEventOccurredAt] = useState(getLocalNowDateTimeValue());
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>("week");
   const [catalogTypeFilter, setCatalogTypeFilter] = useState<CatalogType>(EVENT_AREA_TYPE);
   const [catalogLabelDrafts, setCatalogLabelDrafts] = useState<Record<string, string>>({});
   const [catalogMetadataDrafts, setCatalogMetadataDrafts] = useState<Record<string, string>>({});
@@ -212,31 +242,203 @@ function App(): JSX.Element {
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [catalogItems, catalogTypeFilter]);
 
+  const analyticsPeriodStart = useMemo(() => getPeriodStart(analyticsPeriod, new Date()), [analyticsPeriod]);
+  const analyticsReadings = useMemo(() => {
+    if (!analyticsPeriodStart) {
+      return readings;
+    }
+
+    return readings.filter((item) => {
+      const measuredAt = parseIsoDate(item.measuredAt);
+      return measuredAt ? measuredAt >= analyticsPeriodStart : false;
+    });
+  }, [readings, analyticsPeriodStart]);
+  const analyticsEvents = useMemo(() => {
+    if (!analyticsPeriodStart) {
+      return events;
+    }
+
+    return events.filter((item) => {
+      const occurredAt = parseIsoDate(item.occurredAt);
+      return occurredAt ? occurredAt >= analyticsPeriodStart : false;
+    });
+  }, [events, analyticsPeriodStart]);
+
+  const areaLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of catalogItems) {
+      if (item.type === EVENT_AREA_TYPE) {
+        map.set(item.key, item.label);
+      }
+    }
+    return map;
+  }, [catalogItems]);
+  const itemLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of catalogItems) {
+      if (!item.type.startsWith(EVENT_ITEM_PREFIX)) {
+        continue;
+      }
+      const areaKey = item.type.slice(EVENT_ITEM_PREFIX.length);
+      map.set(`${areaKey}|${item.key}`, item.label);
+    }
+    return map;
+  }, [catalogItems]);
+
   const readingStats = useMemo(() => {
-    if (readings.length === 0) {
+    if (analyticsReadings.length === 0) {
       return null;
     }
 
-    const systolicValues = readings.map((item) => item.systolic);
-    const diastolicValues = readings.map((item) => item.diastolic);
-    const pulseValues = readings.map((item) => item.pulse);
+    const systolicValues = analyticsReadings.map((item) => item.systolic);
+    const diastolicValues = analyticsReadings.map((item) => item.diastolic);
+    const pulseValues = analyticsReadings.map((item) => item.pulse);
 
     return {
-      count: readings.length,
+      count: analyticsReadings.length,
       avgSystolic: average(systolicValues),
       avgDiastolic: average(diastolicValues),
       avgPulse: average(pulseValues),
       maxSystolic: Math.max(...systolicValues),
       minSystolic: Math.min(...systolicValues),
     };
-  }, [readings]);
+  }, [analyticsReadings]);
 
   const analyticsHighlights = useMemo(() => {
-    const totalEvents = events.length;
-    const eventAreasUsed = new Set(events.map((item) => item.type)).size;
-    const highReadings = readings.filter((item) => item.systolic >= 140 || item.diastolic >= 90).length;
+    const totalEvents = analyticsEvents.length;
+    const eventAreasUsed = new Set(analyticsEvents.map((item) => item.type)).size;
+    const highReadings = analyticsReadings.filter((item) => item.systolic >= 140 || item.diastolic >= 90).length;
     return { totalEvents, eventAreasUsed, highReadings };
-  }, [events, readings]);
+  }, [analyticsEvents, analyticsReadings]);
+
+  const readingEventOverlay = useMemo(() => {
+    const windowMs = 4 * 60 * 60 * 1000;
+    return analyticsReadings
+      .slice(0, 8)
+      .map((reading) => {
+        const readingTime = parseIsoDate(reading.measuredAt);
+        if (!readingTime) {
+          return null;
+        }
+
+        const nearbyEvents = analyticsEvents
+          .map((event) => {
+            const occurredAt = parseIsoDate(event.occurredAt);
+            if (!occurredAt) {
+              return null;
+            }
+
+            const distance = occurredAt.getTime() - readingTime.getTime();
+            if (Math.abs(distance) > windowMs) {
+              return null;
+            }
+
+            const itemKey = typeof event.payload?.itemKey === "string" ? event.payload.itemKey : "";
+            const value = typeof event.payload?.value === "number" ? event.payload.value : null;
+            const unit = typeof event.payload?.unit === "string" ? event.payload.unit.trim() : "";
+            const areaLabel = areaLabelMap.get(event.type) ?? event.type;
+            const itemLabel = itemKey ? itemLabelMap.get(`${event.type}|${itemKey}`) ?? itemKey : "Unbekannt";
+            const valueText = value !== null ? `${value}${unit ? ` ${unit}` : ""}` : "";
+
+            return {
+              id: event.id,
+              label: `${areaLabel}: ${itemLabel}${valueText ? ` (${valueText})` : ""}`,
+              minutesOffset: Math.round(distance / 60000),
+            };
+          })
+          .filter((event): event is { id: string; label: string; minutesOffset: number } => event !== null)
+          .sort((a, b) => Math.abs(a.minutesOffset) - Math.abs(b.minutesOffset))
+          .slice(0, 4);
+
+        if (!nearbyEvents.length) {
+          return null;
+        }
+
+        return {
+          id: reading.id,
+          reading,
+          nearbyEvents,
+        };
+      })
+      .filter(
+        (
+          item,
+        ): item is {
+          id: string;
+          reading: ReadingItem;
+          nearbyEvents: Array<{ id: string; label: string; minutesOffset: number }>;
+        } => item !== null,
+      );
+  }, [analyticsReadings, analyticsEvents, areaLabelMap, itemLabelMap]);
+
+  const correlationRows = useMemo(() => {
+    if (!analyticsReadings.length || !analyticsEvents.length) {
+      return [];
+    }
+
+    const baselineSystolic = average(analyticsReadings.map((item) => item.systolic));
+    const windowMs = 4 * 60 * 60 * 1000;
+    const buckets = new Map<
+      string,
+      { label: string; eventCount: number; readingValues: number[]; baseline: number; delta: number }
+    >();
+
+    for (const event of analyticsEvents) {
+      const occurredAt = parseIsoDate(event.occurredAt);
+      if (!occurredAt) {
+        continue;
+      }
+
+      const itemKey = typeof event.payload?.itemKey === "string" ? event.payload.itemKey : "";
+      if (!itemKey) {
+        continue;
+      }
+      const value = typeof event.payload?.value === "number" ? event.payload.value : null;
+      const unit = typeof event.payload?.unit === "string" ? event.payload.unit.trim() : "";
+      const areaLabel = areaLabelMap.get(event.type) ?? event.type;
+      const itemLabel = itemLabelMap.get(`${event.type}|${itemKey}`) ?? itemKey;
+      const signature = `${event.type}|${itemKey}`;
+      const label = `${areaLabel}: ${itemLabel}${value !== null ? ` (${value}${unit ? ` ${unit}` : ""})` : ""}`;
+
+      const matchingReadings = analyticsReadings.filter((reading) => {
+        const measuredAt = parseIsoDate(reading.measuredAt);
+        if (!measuredAt) {
+          return false;
+        }
+        const delta = measuredAt.getTime() - occurredAt.getTime();
+        return delta >= 0 && delta <= windowMs;
+      });
+      if (!matchingReadings.length) {
+        continue;
+      }
+
+      const existing = buckets.get(signature) ?? {
+        label,
+        eventCount: 0,
+        readingValues: [],
+        baseline: baselineSystolic,
+        delta: 0,
+      };
+      existing.eventCount += 1;
+      existing.readingValues.push(...matchingReadings.map((reading) => reading.systolic));
+      buckets.set(signature, existing);
+    }
+
+    return Array.from(buckets.values())
+      .map((bucket) => {
+        const avgAfter = average(bucket.readingValues);
+        const delta = avgAfter - bucket.baseline;
+        return {
+          ...bucket,
+          avgAfter,
+          delta,
+          sampleSize: bucket.readingValues.length,
+        };
+      })
+      .filter((item) => item.sampleSize > 0)
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+      .slice(0, 6);
+  }, [analyticsReadings, analyticsEvents, areaLabelMap, itemLabelMap]);
 
   const statusText = useMemo(() => {
     if (loading) {
@@ -941,8 +1143,32 @@ function App(): JSX.Element {
   }
 
   function renderAnalyticsPage(): JSX.Element {
+    const periodInfo =
+      analyticsPeriodStart !== null
+        ? `Ab ${analyticsPeriodStart.toLocaleDateString()} bis jetzt`
+        : "Gesamter verfuegbarer Zeitraum";
+
     return (
       <section className="analytics-layout">
+        <section className="page-panel">
+          <h3>Zeitraum</h3>
+          <div className="analytics-period-row">
+            {ANALYTICS_PERIODS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                className={analyticsPeriod === option.key ? "type-button active" : "type-button"}
+                onClick={() => {
+                  setAnalyticsPeriod(option.key);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="muted-text">{periodInfo}</p>
+        </section>
+
         <div className="simple-grid">
           <section className="page-panel">
             <h3>Messwerte kompakt</h3>
@@ -991,11 +1217,63 @@ function App(): JSX.Element {
               </div>
             </dl>
             <p className="muted-text">
-              Diese Seite zeigt aktuell eine schnelle Uebersicht. Detaillierte Zeitraumfilter und Charts folgen im
-              naechsten Implementierungsschritt.
+              Erhoehte Werte sind aktuell als mindestens 140 systolisch oder mindestens 90 diastolisch definiert.
             </p>
           </section>
         </div>
+
+        <section className="page-panel">
+          <h3>Event-Muster (4h nach Ereignis)</h3>
+          {correlationRows.length ? (
+            <ul className="insight-list">
+              {correlationRows.map((row) => (
+                <li key={row.label}>
+                  <strong>{row.label}</strong>
+                  <span>
+                    Avg Systolisch danach: {row.avgAfter.toFixed(1)} ({row.delta >= 0 ? "+" : ""}
+                    {row.delta.toFixed(1)} gg. Zeitraum-Baseline), Samples: {row.sampleSize}, Events:{" "}
+                    {row.eventCount}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted-text">Noch nicht genug Daten fuer Muster im 4-Stunden-Fenster vorhanden.</p>
+          )}
+        </section>
+
+        <section className="page-panel">
+          <h3>Lesung mit nahen Ereignissen</h3>
+          {readingEventOverlay.length ? (
+            <ul className="overlay-list">
+              {readingEventOverlay.map((entry) => (
+                <li key={entry.id}>
+                  <div className="overlay-reading-head">
+                    <strong>
+                      {new Date(entry.reading.measuredAt).toLocaleString()} - {entry.reading.systolic}/
+                      {entry.reading.diastolic} - P {entry.reading.pulse}
+                    </strong>
+                  </div>
+                  <ul className="overlay-event-list">
+                    {entry.nearbyEvents.map((event) => (
+                      <li key={event.id}>
+                        <span>{event.label}</span>
+                        <span>
+                          {event.minutesOffset >= 0 ? "+" : ""}
+                          {event.minutesOffset} min
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted-text">
+              Keine Lesungen mit Ereignissen innerhalb von plus/minus 4 Stunden im Zeitraum.
+            </p>
+          )}
+        </section>
       </section>
     );
   }

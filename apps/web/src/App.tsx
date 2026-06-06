@@ -43,6 +43,15 @@ type ValueOption = {
   unit: string;
 };
 
+type ChartPoint = {
+  id: string;
+  timestamp: number;
+  label: string;
+  systolic: number;
+  diastolic: number;
+  pulse: number;
+};
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
 const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
@@ -153,6 +162,16 @@ function toIsoDateTimeValue(value: string): string {
 function parseIsoDate(value: string): Date | null {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (value < min) {
+    return min;
+  }
+  if (value > max) {
+    return max;
+  }
+  return value;
 }
 
 function getPeriodStart(period: AnalyticsPeriod, now: Date): Date | null {
@@ -438,6 +457,135 @@ function App(): JSX.Element {
       .filter((item) => item.sampleSize > 0)
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
       .slice(0, 6);
+  }, [analyticsReadings, analyticsEvents, areaLabelMap, itemLabelMap]);
+
+  const analyticsChart = useMemo(() => {
+    if (!analyticsReadings.length) {
+      return null;
+    }
+
+    const sortedReadings: ChartPoint[] = analyticsReadings
+      .map((item) => {
+        const measuredAt = parseIsoDate(item.measuredAt);
+        if (!measuredAt) {
+          return null;
+        }
+        return {
+          id: item.id,
+          timestamp: measuredAt.getTime(),
+          label: measuredAt.toLocaleString(),
+          systolic: item.systolic,
+          diastolic: item.diastolic,
+          pulse: item.pulse,
+        };
+      })
+      .filter((item): item is ChartPoint => item !== null)
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    if (!sortedReadings.length) {
+      return null;
+    }
+
+    const chartWidth = 760;
+    const chartHeight = 300;
+    const paddingLeft = 44;
+    const paddingRight = 14;
+    const paddingTop = 16;
+    const paddingBottom = 44;
+    const plotWidth = chartWidth - paddingLeft - paddingRight;
+    const plotHeight = chartHeight - paddingTop - paddingBottom;
+
+    const minTimestamp = sortedReadings[0].timestamp;
+    const maxTimestamp = sortedReadings[sortedReadings.length - 1].timestamp;
+    const timestampRange = Math.max(1, maxTimestamp - minTimestamp);
+
+    const allValues = sortedReadings.flatMap((item) => [item.systolic, item.diastolic, item.pulse]);
+    const rawMinValue = Math.min(...allValues);
+    const rawMaxValue = Math.max(...allValues);
+    const minValue = Math.max(0, Math.floor(rawMinValue / 5) * 5 - 5);
+    const maxValue = Math.ceil(rawMaxValue / 5) * 5 + 5;
+    const valueRange = Math.max(10, maxValue - minValue);
+
+    const getX = (timestamp: number): number =>
+      paddingLeft + ((timestamp - minTimestamp) / timestampRange) * plotWidth;
+    const getY = (value: number): number =>
+      paddingTop + (1 - (value - minValue) / valueRange) * plotHeight;
+
+    const chartReadings = sortedReadings.map((item) => ({
+      ...item,
+      x: getX(item.timestamp),
+      ySystolic: getY(item.systolic),
+      yDiastolic: getY(item.diastolic),
+      yPulse: getY(item.pulse),
+    }));
+
+    const yTicks = Array.from({ length: 5 }, (_, index) => {
+      const ratio = index / 4;
+      const value = maxValue - valueRange * ratio;
+      return {
+        y: getY(value),
+        label: Math.round(value).toString(),
+      };
+    });
+
+    const xTicks = [0, 0.5, 1].map((ratio) => {
+      const timestamp = minTimestamp + timestampRange * ratio;
+      return {
+        x: getX(timestamp),
+        label: new Date(timestamp).toLocaleDateString(),
+      };
+    });
+
+    const buildPolyline = (extractor: (point: (typeof chartReadings)[number]) => number): string =>
+      chartReadings.map((point) => `${point.x.toFixed(1)},${extractor(point).toFixed(1)}`).join(" ");
+
+    const chartSeries = [
+      { key: "systolic", label: "Syst.", color: "#bb3f3f", points: buildPolyline((point) => point.ySystolic) },
+      { key: "diastolic", label: "Diast.", color: "#2e6e6c", points: buildPolyline((point) => point.yDiastolic) },
+      { key: "pulse", label: "Puls", color: "#3358b9", points: buildPolyline((point) => point.yPulse) },
+    ] as const;
+
+    const eventMarkers = analyticsEvents
+      .map((event) => {
+        const occurredAt = parseIsoDate(event.occurredAt);
+        if (!occurredAt) {
+          return null;
+        }
+
+        const itemKey = typeof event.payload?.itemKey === "string" ? event.payload.itemKey : "";
+        const value = typeof event.payload?.value === "number" ? event.payload.value : null;
+        const unit = typeof event.payload?.unit === "string" ? event.payload.unit.trim() : "";
+        const areaLabel = areaLabelMap.get(event.type) ?? event.type;
+        const itemLabel = itemKey ? itemLabelMap.get(`${event.type}|${itemKey}`) ?? itemKey : "Eintrag";
+        const valueText = value !== null ? ` ${value}${unit ? ` ${unit}` : ""}` : "";
+        const label = `${areaLabel}: ${itemLabel}${valueText}`;
+        const x = clamp(getX(occurredAt.getTime()), paddingLeft, paddingLeft + plotWidth);
+
+        return {
+          id: event.id,
+          x,
+          label,
+          timeLabel: occurredAt.toLocaleString(),
+        };
+      })
+      .filter((item): item is { id: string; x: number; label: string; timeLabel: string } => item !== null)
+      .sort((a, b) => a.x - b.x)
+      .slice(0, 24);
+
+    return {
+      chartReadings,
+      chartSeries,
+      eventMarkers,
+      yTicks,
+      xTicks,
+      minX: paddingLeft,
+      maxX: paddingLeft + plotWidth,
+      minY: paddingTop,
+      maxY: paddingTop + plotHeight,
+      viewBox: `0 0 ${chartWidth} ${chartHeight}`,
+      firstReadingLabel: chartReadings[0].label,
+      lastReadingLabel: chartReadings[chartReadings.length - 1].label,
+    };
   }, [analyticsReadings, analyticsEvents, areaLabelMap, itemLabelMap]);
 
   const statusText = useMemo(() => {
@@ -1167,6 +1315,118 @@ function App(): JSX.Element {
             ))}
           </div>
           <p className="muted-text">{periodInfo}</p>
+        </section>
+
+        <section className="page-panel">
+          <h3>Verlauf ueber Zeit</h3>
+          {analyticsChart ? (
+            <div className="analytics-chart-shell">
+              <svg
+                className="analytics-chart"
+                viewBox={analyticsChart.viewBox}
+                role="img"
+                aria-label="Zeitverlauf fuer systolisch, diastolisch und puls"
+              >
+                <g>
+                  {analyticsChart.yTicks.map((tick) => (
+                    <line
+                      key={`y-${tick.label}`}
+                      x1={analyticsChart.minX}
+                      x2={analyticsChart.maxX}
+                      y1={tick.y}
+                      y2={tick.y}
+                      className="chart-grid-line"
+                    />
+                  ))}
+                  {analyticsChart.yTicks.map((tick) => (
+                    <text
+                      key={`yl-${tick.label}`}
+                      x={analyticsChart.minX - 6}
+                      y={tick.y + 4}
+                      textAnchor="end"
+                      className="chart-axis-label"
+                    >
+                      {tick.label}
+                    </text>
+                  ))}
+                  {analyticsChart.xTicks.map((tick) => (
+                    <text
+                      key={`x-${tick.label}-${tick.x}`}
+                      x={tick.x}
+                      y={analyticsChart.maxY + 20}
+                      textAnchor="middle"
+                      className="chart-axis-label"
+                    >
+                      {tick.label}
+                    </text>
+                  ))}
+                  {analyticsChart.chartSeries.map((series) => (
+                    <polyline
+                      key={series.key}
+                      points={series.points}
+                      fill="none"
+                      stroke={series.color}
+                      strokeWidth={2.4}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ))}
+                  {analyticsChart.chartReadings.map((point) => (
+                    <g key={point.id}>
+                      <circle cx={point.x} cy={point.ySystolic} r={2.7} fill="#bb3f3f">
+                        <title>{`${point.label} - Syst. ${point.systolic}`}</title>
+                      </circle>
+                      <circle cx={point.x} cy={point.yDiastolic} r={2.7} fill="#2e6e6c">
+                        <title>{`${point.label} - Diast. ${point.diastolic}`}</title>
+                      </circle>
+                      <circle cx={point.x} cy={point.yPulse} r={2.7} fill="#3358b9">
+                        <title>{`${point.label} - Puls ${point.pulse}`}</title>
+                      </circle>
+                    </g>
+                  ))}
+                  {analyticsChart.eventMarkers.map((marker) => (
+                    <g key={marker.id}>
+                      <line
+                        x1={marker.x}
+                        x2={marker.x}
+                        y1={analyticsChart.minY}
+                        y2={analyticsChart.maxY}
+                        className="chart-event-line"
+                      />
+                      <circle cx={marker.x} cy={analyticsChart.maxY + 7} r={3.3} className="chart-event-dot">
+                        <title>{`${marker.timeLabel} - ${marker.label}`}</title>
+                      </circle>
+                    </g>
+                  ))}
+                </g>
+              </svg>
+              <div className="chart-legend">
+                {analyticsChart.chartSeries.map((series) => (
+                  <span key={`legend-${series.key}`}>
+                    <i style={{ backgroundColor: series.color }} />
+                    {series.label}
+                  </span>
+                ))}
+              </div>
+              <p className="muted-text">
+                {analyticsChart.firstReadingLabel} bis {analyticsChart.lastReadingLabel}
+              </p>
+              {analyticsChart.eventMarkers.length ? (
+                <ul className="chart-event-list">
+                  {analyticsChart.eventMarkers.slice(0, 6).map((marker) => (
+                    <li key={`list-${marker.id}`}>
+                      <strong>{marker.timeLabel}</strong>
+                      <span>{marker.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted-text">Keine Ereignisse im gewaehlten Zeitraum fuer Marker vorhanden.</p>
+              )}
+            </div>
+          ) : (
+            <p className="muted-text">Fuer den Verlauf werden mindestens ein oder mehr Messwerte benoetigt.</p>
+          )}
         </section>
 
         <div className="simple-grid">

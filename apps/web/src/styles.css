@@ -478,6 +478,88 @@ h3 {
   margin-top: 0.6rem;
 }
 
+.analytics-chart-shell {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.6rem;
+}
+
+.analytics-chart {
+  width: 100%;
+  min-height: 230px;
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  background: #fbfefe;
+}
+
+.chart-grid-line {
+  stroke: #deebe9;
+  stroke-width: 1;
+}
+
+.chart-axis-label {
+  fill: #3b5857;
+  font-size: 10px;
+}
+
+.chart-event-line {
+  stroke: #c6852f;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+  opacity: 0.85;
+}
+
+.chart-event-dot {
+  fill: #c6852f;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #264645;
+  font-size: 0.88rem;
+}
+
+.chart-legend i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 99px;
+  display: inline-block;
+}
+
+.chart-event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.chart-event-list li {
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.45rem 0.55rem;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.chart-event-list strong {
+  font-size: 0.85rem;
+  color: #2f5050;
+}
+
+.chart-event-list span {
+  font-size: 0.88rem;
+  color: #1f3d3d;
+}
+
 .insight-list,
 .overlay-list {
   list-style: none;
@@ -648,6 +730,10 @@ h3 {
 
   .analytics-period-row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .chart-event-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .top-actions {

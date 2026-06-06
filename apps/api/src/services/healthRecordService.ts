@@ -103,6 +103,29 @@ interface ReadingDataStore {
       externalRef: string | null;
     };
   }): Promise<unknown>;
+  upsertByExternalRef(args: {
+    externalRef: string;
+    create: {
+      userId: string;
+      systolic: number;
+      diastolic: number;
+      pulse: number;
+      measuredAt: Date;
+      source: ReadingSource;
+      contexts?: string[];
+      notes: string | null;
+      externalRef: string;
+    };
+    update: {
+      systolic: number;
+      diastolic: number;
+      pulse: number;
+      measuredAt: Date;
+      source: ReadingSource;
+      contexts?: string[];
+      notes: string | null;
+    };
+  }): Promise<unknown>;
   findMany(args: {
     where: {
       userId: string;
@@ -137,6 +160,23 @@ interface EventDataStore {
       payload?: Record<string, unknown>;
       notes: string | null;
       externalRef: string | null;
+    };
+  }): Promise<unknown>;
+  upsertByExternalRef(args: {
+    externalRef: string;
+    create: {
+      userId: string;
+      type: string;
+      occurredAt: Date;
+      payload?: Record<string, unknown>;
+      notes: string | null;
+      externalRef: string;
+    };
+    update: {
+      type: string;
+      occurredAt: Date;
+      payload?: Record<string, unknown>;
+      notes: string | null;
     };
   }): Promise<unknown>;
   findMany(args: {
@@ -231,6 +271,21 @@ export class HealthRecordService implements HealthRecordServiceContract {
           },
         });
       },
+      async upsertByExternalRef(args) {
+        return prisma.bloodPressureReading.upsert({
+          where: {
+            externalRef: args.externalRef,
+          },
+          create: {
+            ...args.create,
+            contexts: args.create.contexts as Prisma.InputJsonValue | undefined,
+          },
+          update: {
+            ...args.update,
+            contexts: args.update.contexts as Prisma.InputJsonValue | undefined,
+          },
+        });
+      },
       async findMany(args) {
         return prisma.bloodPressureReading.findMany(args);
       },
@@ -254,6 +309,21 @@ export class HealthRecordService implements HealthRecordServiceContract {
           data: {
             ...args.data,
             payload: args.data.payload as Prisma.InputJsonValue | undefined,
+          },
+        });
+      },
+      async upsertByExternalRef(args) {
+        return prisma.healthEvent.upsert({
+          where: {
+            externalRef: args.externalRef,
+          },
+          create: {
+            ...args.create,
+            payload: args.create.payload as Prisma.InputJsonValue | undefined,
+          },
+          update: {
+            ...args.update,
+            payload: args.update.payload as Prisma.InputJsonValue | undefined,
           },
         });
       },
@@ -321,8 +391,28 @@ export class HealthRecordService implements HealthRecordServiceContract {
   }
 
   public async createReading(userId: string, input: ReadingCreateInput): Promise<unknown> {
+    const sanitized = sanitizeReadingCreateInput(userId, input);
+    if (sanitized.externalRef) {
+      return this.readingStore.upsertByExternalRef({
+        externalRef: sanitized.externalRef,
+        create: {
+          ...sanitized,
+          externalRef: sanitized.externalRef,
+        },
+        update: {
+          systolic: sanitized.systolic,
+          diastolic: sanitized.diastolic,
+          pulse: sanitized.pulse,
+          measuredAt: sanitized.measuredAt,
+          source: sanitized.source,
+          contexts: sanitized.contexts,
+          notes: sanitized.notes,
+        },
+      });
+    }
+
     return this.readingStore.create({
-      data: sanitizeReadingCreateInput(userId, input),
+      data: sanitized,
     });
   }
 
@@ -377,9 +467,25 @@ export class HealthRecordService implements HealthRecordServiceContract {
     const eventAreaKey = sanitizeEventType(input.type);
     await this.assertCatalogKeyExists(userId, EVENT_AREA_CATALOG_TYPE, eventAreaKey);
     await this.assertGenericEventPayload(userId, eventAreaKey, input.payload);
+    const sanitized = sanitizeEventCreateInput(userId, input);
+    if (sanitized.externalRef) {
+      return this.eventStore.upsertByExternalRef({
+        externalRef: sanitized.externalRef,
+        create: {
+          ...sanitized,
+          externalRef: sanitized.externalRef,
+        },
+        update: {
+          type: sanitized.type,
+          occurredAt: sanitized.occurredAt,
+          payload: sanitized.payload,
+          notes: sanitized.notes,
+        },
+      });
+    }
 
     return this.eventStore.create({
-      data: sanitizeEventCreateInput(userId, input),
+      data: sanitized,
     });
   }
 

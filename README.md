@@ -15,6 +15,7 @@ Implemented foundation:
 - React/Vite PWA scaffold with installable manifest configuration
 - PWA installability checks in settings (install prompt status, update hint, offline-ready indicator)
 - IndexedDB-based offline outbox foundation for pending readings and events
+- Duplicate-safe sync via `externalRef` (client UUID) for readings/events on repeated retries
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
@@ -82,6 +83,7 @@ PWA files and behavior:
 - Service worker update/offline readiness events are forwarded to the UI.
 - Installation status and install action are available in the settings page on supported devices.
 - If API calls fail due missing connectivity, new readings/events are queued in local IndexedDB as pending.
+- Queued outbox entries are retried automatically when the app is online again.
 
 Prisma client and schema validation:
 
@@ -141,6 +143,7 @@ Die Dateneingabe nutzt aktive Katalogwerte konsistent:
 
 - Kontexte fuer Messungen kommen aus dem Kontext-Katalog.
 - Ereignisse nutzen den Bereich als `type` und validieren `payload.itemKey` plus `payload.value/unit` gegen konfigurierte Werte.
+- Sync-Retries fuer Readings/Ereignisse mit gleicher `externalRef` erzeugen keine Duplikate.
 
 ## Verification
 

@@ -1,6 +1,6 @@
 type PendingEntryType = "reading" | "event";
 
-type PendingOutboxEntry = {
+export type PendingOutboxEntry = {
   id: string;
   type: PendingEntryType;
   payload: Record<string, unknown>;
@@ -126,5 +126,38 @@ export async function getPendingOutboxCount(): Promise<number> {
     return Number.isFinite(count) ? count : 0;
   } catch {
     return 0;
+  }
+}
+
+export async function getPendingOutboxEntries(): Promise<PendingOutboxEntry[]> {
+  const db = await getDatabase();
+  if (!db) {
+    return [];
+  }
+
+  try {
+    const entries = await runTransaction(db, "readonly", (store) =>
+      store.getAll(),
+    ) as PendingOutboxEntry[];
+
+    return entries
+      .slice()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function removePendingOutboxEntry(entryId: string): Promise<boolean> {
+  const db = await getDatabase();
+  if (!db) {
+    return false;
+  }
+
+  try {
+    await runTransaction(db, "readwrite", (store) => store.delete(entryId));
+    return true;
+  } catch {
+    return false;
   }
 }

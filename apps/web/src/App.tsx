@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   createClientReference,
+  getPendingOutboxEntries,
   getPendingOutboxCount,
   queuePendingEvent,
   queuePendingReading,
+  removePendingOutboxEntry,
 } from "./offline/outbox";
 
 type AuthUser = {
@@ -747,6 +749,57 @@ function App(): JSX.Element {
     setPendingOutboxCount(count);
   }
 
+  async function syncPendingOutbox(): Promise<{ synced: number; failed: number }> {
+    if (!user) {
+      return { synced: 0, failed: 0 };
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      return { synced: 0, failed: 0 };
+    }
+
+    const pendingEntries = await getPendingOutboxEntries();
+    if (!pendingEntries.length) {
+      return { synced: 0, failed: 0 };
+    }
+
+    let synced = 0;
+    let failed = 0;
+
+    for (const entry of pendingEntries) {
+      const endpoint = entry.type === "reading" ? "/api/health/readings" : "/api/health/events";
+      try {
+        const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(entry.payload),
+        });
+
+        if (!response.ok) {
+          failed += 1;
+          if (response.status === 401) {
+            break;
+          }
+          continue;
+        }
+
+        const removed = await removePendingOutboxEntry(entry.id);
+        if (removed) {
+          synced += 1;
+        } else {
+          failed += 1;
+        }
+      } catch {
+        failed += 1;
+        break;
+      }
+    }
+
+    return { synced, failed };
+  }
+
   async function loadAnalyticsData(period: AnalyticsPeriod): Promise<void> {
     if (!user) {
       return;
@@ -771,6 +824,15 @@ function App(): JSX.Element {
   async function loadHealthData(): Promise<void> {
     if (!user) {
       return;
+    }
+
+    const syncResult = await syncPendingOutbox();
+    if (syncResult.synced > 0) {
+      setNotice(
+        syncResult.synced === 1
+          ? "1 lokaler Eintrag wurde synchronisiert."
+          : `${syncResult.synced} lokale Eintraege wurden synchronisiert.`,
+      );
     }
 
     const [readingResponse, eventResponse, catalogResponse] = await Promise.all([
@@ -841,6 +903,24 @@ function App(): JSX.Element {
       return;
     }
     void loadAnalyticsData(analyticsPeriod);
+  }, [user, analyticsPeriod]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const onOnline = (): void => {
+      if (!user) {
+        return;
+      }
+      void loadHealthData();
+    };
+
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+    };
   }, [user, analyticsPeriod]);
 
   useEffect(() => {

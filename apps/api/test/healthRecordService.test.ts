@@ -95,6 +95,29 @@ function createInMemoryHealthService(): HealthRecordService {
       readings.push(created);
       return created;
     },
+    async upsertByExternalRef(args: {
+      externalRef: string;
+      create: Omit<ReadingRecord, "id"> & { externalRef: string };
+      update: Omit<ReadingRecord, "id" | "userId" | "externalRef">;
+    }) {
+      const existingIndex = readings.findIndex((item) => item.externalRef === args.externalRef);
+      if (existingIndex >= 0) {
+        const existing = readings[existingIndex]!;
+        const updated: ReadingRecord = {
+          ...existing,
+          ...args.update,
+        };
+        readings[existingIndex] = updated;
+        return updated;
+      }
+
+      const created: ReadingRecord = {
+        id: `reading-${readings.length + 1}`,
+        ...args.create,
+      };
+      readings.push(created);
+      return created;
+    },
     async findMany(args: {
       where: { userId: string; measuredAt?: { gte?: Date; lte?: Date } };
       orderBy: { measuredAt: "asc" | "desc" };
@@ -149,6 +172,29 @@ function createInMemoryHealthService(): HealthRecordService {
       const created = {
         id: `event-${events.length + 1}`,
         ...args.data,
+      };
+      events.push(created);
+      return created;
+    },
+    async upsertByExternalRef(args: {
+      externalRef: string;
+      create: Omit<EventRecord, "id"> & { externalRef: string };
+      update: Omit<EventRecord, "id" | "userId" | "externalRef">;
+    }) {
+      const existingIndex = events.findIndex((item) => item.externalRef === args.externalRef);
+      if (existingIndex >= 0) {
+        const existing = events[existingIndex]!;
+        const updated: EventRecord = {
+          ...existing,
+          ...args.update,
+        };
+        events[existingIndex] = updated;
+        return updated;
+      }
+
+      const created: EventRecord = {
+        id: `event-${events.length + 1}`,
+        ...args.create,
       };
       events.push(created);
       return created;
@@ -319,6 +365,42 @@ describe("HealthRecordService", () => {
     ).rejects.toThrow(HealthValidationError);
   });
 
+  it("upserts readings by externalRef for duplicate-safe sync retries", async () => {
+    const service = createInMemoryHealthService();
+
+    await service.createReading("user-1", {
+      systolic: 130,
+      diastolic: 84,
+      pulse: 72,
+      measuredAt: "2026-06-05T10:15:00.000Z",
+      source: "MANUAL",
+      externalRef: "reading-sync-1",
+    });
+
+    await service.createReading("user-1", {
+      systolic: 144,
+      diastolic: 92,
+      pulse: 81,
+      measuredAt: "2026-06-05T10:45:00.000Z",
+      source: "MANUAL",
+      externalRef: "reading-sync-1",
+    });
+
+    const readings = (await service.listReadings("user-1")) as Array<{
+      id: string;
+      systolic: number;
+      diastolic: number;
+      pulse: number;
+      externalRef: string | null;
+    }>;
+
+    expect(readings).toHaveLength(1);
+    expect(readings[0]?.externalRef).toBe("reading-sync-1");
+    expect(readings[0]?.systolic).toBe(144);
+    expect(readings[0]?.diastolic).toBe(92);
+    expect(readings[0]?.pulse).toBe(81);
+  });
+
   it("enforces ownership for update and delete", async () => {
     const service = createInMemoryHealthService();
 
@@ -356,6 +438,37 @@ describe("HealthRecordService", () => {
 
     expect(catalog).toHaveLength(2);
     expect(catalog[0]?.key).toBe("medikament");
+  });
+
+  it("upserts events by externalRef for duplicate-safe sync retries", async () => {
+    const service = createInMemoryHealthService();
+
+    await service.createEvent("user-1", {
+      type: "koffein",
+      occurredAt: "2026-06-05T10:15:00.000Z",
+      payload: { itemKey: "espresso", value: 1, unit: "Tasse" },
+      externalRef: "event-sync-1",
+    });
+
+    await service.createEvent("user-1", {
+      type: "koffein",
+      occurredAt: "2026-06-05T11:15:00.000Z",
+      payload: { itemKey: "espresso", value: 2, unit: "Tassen" },
+      externalRef: "event-sync-1",
+    });
+
+    const events = (await service.listEvents("user-1")) as Array<{
+      type: string;
+      payload: { itemKey?: string; value?: number; unit?: string } | null;
+      externalRef: string | null;
+    }>;
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.externalRef).toBe("event-sync-1");
+    expect(events[0]?.type).toBe("koffein");
+    expect(events[0]?.payload?.itemKey).toBe("espresso");
+    expect(events[0]?.payload?.value).toBe(2);
+    expect(events[0]?.payload?.unit).toBe("Tassen");
   });
 
   it("enforces catalog consistency for generic events and supports catalog management", async () => {

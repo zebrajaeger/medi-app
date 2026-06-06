@@ -461,6 +461,11 @@ h4.subheading {
   gap: 0.25rem;
 }
 
+.reading-validation-list {
+  display: grid;
+  gap: 0.2rem;
+}
+
 .context-fieldset {
   margin: 0;
   border: 1px solid #d0e1df;

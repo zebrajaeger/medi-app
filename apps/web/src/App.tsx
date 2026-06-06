@@ -151,6 +151,18 @@ type OcrAnalyzeResponse = {
 
 type OcrStatusState = "neutral" | "running" | "success" | "error";
 type CameraAvailabilityState = "checking" | "available" | "unavailable" | "unknown";
+type ReadingValidationResult =
+  | {
+      isValid: true;
+      messages: string[];
+      systolic: number;
+      diastolic: number;
+      pulse: number;
+    }
+  | {
+      isValid: false;
+      messages: string[];
+    };
 
 type ReminderNotificationState =
   | "checking"
@@ -212,6 +224,11 @@ const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
 const EVENT_ITEM_PREFIX = "EVENT_ITEM:";
 const OCR_AUTO_APPLY_CONFIDENCE_THRESHOLD = 0.9;
+const READING_LIMITS = {
+  systolic: { min: 60, max: 260 },
+  diastolic: { min: 40, max: 160 },
+  pulse: { min: 30, max: 220 },
+} as const;
 const ANALYTICS_PERIODS: Array<{ key: AnalyticsPeriod; label: string }> = [
   { key: "day", label: "Tag" },
   { key: "week", label: "Woche" },
@@ -326,6 +343,70 @@ function average(values: number[]): number {
 
 function sanitizeShortNumericInput(value: string): string {
   return value.replace(/\D/g, "").slice(0, 3);
+}
+
+function validateReadingValues(
+  systolicInput: string,
+  diastolicInput: string,
+  pulseInput: string,
+): ReadingValidationResult {
+  const messages: string[] = [];
+
+  const parseRequiredNumber = (input: string, label: string): number | null => {
+    if (!input.trim()) {
+      messages.push(`${label} fehlt.`);
+      return null;
+    }
+    const value = Number(input);
+    if (!Number.isFinite(value)) {
+      messages.push(`${label} ist keine gueltige Zahl.`);
+      return null;
+    }
+    return value;
+  };
+
+  const systolic = parseRequiredNumber(systolicInput, "Systolisch");
+  const diastolic = parseRequiredNumber(diastolicInput, "Diastolisch");
+  const pulse = parseRequiredNumber(pulseInput, "Puls");
+
+  if (systolic !== null) {
+    if (systolic < READING_LIMITS.systolic.min || systolic > READING_LIMITS.systolic.max) {
+      messages.push(
+        `Systolisch muss zwischen ${READING_LIMITS.systolic.min} und ${READING_LIMITS.systolic.max} liegen.`,
+      );
+    }
+  }
+  if (diastolic !== null) {
+    if (diastolic < READING_LIMITS.diastolic.min || diastolic > READING_LIMITS.diastolic.max) {
+      messages.push(
+        `Diastolisch muss zwischen ${READING_LIMITS.diastolic.min} und ${READING_LIMITS.diastolic.max} liegen.`,
+      );
+    }
+  }
+  if (pulse !== null) {
+    if (pulse < READING_LIMITS.pulse.min || pulse > READING_LIMITS.pulse.max) {
+      messages.push(`Puls muss zwischen ${READING_LIMITS.pulse.min} und ${READING_LIMITS.pulse.max} liegen.`);
+    }
+  }
+
+  if (systolic !== null && diastolic !== null && diastolic >= systolic) {
+    messages.push("Diastolisch muss kleiner als Systolisch sein.");
+  }
+
+  if (messages.length > 0 || systolic === null || diastolic === null || pulse === null) {
+    return {
+      isValid: false,
+      messages,
+    };
+  }
+
+  return {
+    isValid: true,
+    messages: [],
+    systolic,
+    diastolic,
+    pulse,
+  };
 }
 
 function dataUrlByteSize(dataUrl: string): number {
@@ -678,6 +759,12 @@ function App(): JSX.Element {
     }
     return fallbackAnalyticsReadings;
   }, [analyticsSnapshot, analyticsPeriod, fallbackAnalyticsReadings]);
+  const readingValidation = useMemo(
+    () => validateReadingValues(readingSystolic, readingDiastolic, readingPulse),
+    [readingSystolic, readingDiastolic, readingPulse],
+  );
+  const readingSubmitDisabled =
+    submitting || ocrAnalyzing || (ocrImageDataUrl !== null && !ocrAnalysis) || !readingValidation.isValid;
 
   useEffect(() => {
     let cancelled = false;
@@ -2080,25 +2167,18 @@ function App(): JSX.Element {
       return;
     }
 
-    if (!readingSystolic || !readingDiastolic || !readingPulse) {
-      setError("Bitte Systolisch, Diastolisch und Puls eingeben.");
-      return;
-    }
-
-    const systolicValue = Number(readingSystolic);
-    const diastolicValue = Number(readingDiastolic);
-    const pulseValue = Number(readingPulse);
-    if (!Number.isFinite(systolicValue) || !Number.isFinite(diastolicValue) || !Number.isFinite(pulseValue)) {
-      setError("Messwerte enthalten ungueltige Zahlen.");
+    const readingValidationNow = validateReadingValues(readingSystolic, readingDiastolic, readingPulse);
+    if (!readingValidationNow.isValid) {
+      setError(readingValidationNow.messages[0] ?? "Messwerte sind ungueltig.");
       return;
     }
 
     setSubmitting(true);
 
     const readingPayload: Record<string, unknown> = {
-      systolic: systolicValue,
-      diastolic: diastolicValue,
-      pulse: pulseValue,
+      systolic: readingValidationNow.systolic,
+      diastolic: readingValidationNow.diastolic,
+      pulse: readingValidationNow.pulse,
       measuredAt: toIsoDateTimeValue(readingMeasuredAt),
       contexts: readingContextKeys,
       notes: readingNotes || undefined,
@@ -2555,6 +2635,15 @@ function App(): JSX.Element {
                 />
               </label>
             </div>
+            {!readingValidation.isValid ? (
+              <div className="reading-validation-list" aria-live="polite">
+                {readingValidation.messages.map((message) => (
+                  <p key={message} className="error-text">
+                    {message}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             <fieldset className="context-fieldset">
               <legend>Kontexte</legend>
               <div className="context-tag-grid">
@@ -2594,7 +2683,7 @@ function App(): JSX.Element {
             <p className="muted-text">Quelle fuer diesen Messwert: {readingSource === "OCR" ? "OCR" : "MANUELL"}</p>
             <button
               type="button"
-              disabled={submitting}
+              disabled={readingSubmitDisabled}
               onClick={() => {
                 void handleCreateReading();
               }}

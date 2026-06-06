@@ -59,7 +59,6 @@ services:
       HOST: 0.0.0.0
       PORT: 3001
       DATABASE_URL: ${DATABASE_URL:-postgresql://medi:medi@db:5432/medi_app}
-      SESSION_SECRET: ${SESSION_SECRET:-change-me}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
     depends_on:

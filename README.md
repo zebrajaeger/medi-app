@@ -59,8 +59,22 @@ Sample data must be explicitly loaded and must not be inserted automatically in 
 Configuration will include database settings, authentication secrets, notification settings, and optional OpenAI-compatible LLM provider settings. LLM API keys must remain server-side and must not be exposed to the PWA.
 
 Local baseline values are provided in `.env.example`.
+Production baseline values for Docker Compose are provided in `.env.prod.example`.
 
 For Web Push subscription setup, configure `VAPID_PUBLIC_KEY` (and later push delivery with `VAPID_PRIVATE_KEY`).
+
+### Production Environment Variables (`docker-compose.prod.yml`)
+
+| Variable | Bereich | Zweck |
+| --- | --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database container | Initialisiert PostgreSQL-DB/User/Passwort (Secret: `POSTGRES_PASSWORD`) |
+| `DATABASE_URL` | API, migrate, seed | Verbindungs-URL zur Datenbank (`postgresql://...`) |
+| `WEB_PORT` | Web container | Oeffentlicher Port fuer die Web-App (Default `8080`) |
+| `VITE_API_BASE_URL` | Web build arg | Oeffentliche API-Basis-URL im Browser-Bundle; leer = same-origin ueber nginx |
+| `SEED_USERNAME`, `SEED_PASSWORD`, `SEED_PASSWORD_HASH` | Seed service | Required-Seed-User; Secret ist `SEED_PASSWORD` oder alternativ `SEED_PASSWORD_HASH` |
+| `ENABLE_SAMPLE_DATA` | Seed service | Muss in Produktion `false` bleiben |
+| `CATALOG_CONFIG_PATH` | Seed service | Optionaler Pfad fuer Katalog-Import |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API | Web-Push-Konfiguration (Secret: `VAPID_PRIVATE_KEY`) |
 
 Default-Katalogwerte liegen in `config/catalog.defaults.json` und werden beim Required-Seed automatisch geladen.  
 Das Format unterstuetzt beliebige `eventAreas` mit `items` und `values`.
@@ -184,7 +198,8 @@ Production stack files are now available:
 Start production-like stack:
 
 ```bash
-docker compose -f docker-compose.prod.yml up --build -d
+cp .env.prod.example .env.prod
+docker compose --env-file .env.prod -f docker-compose.prod.yml up --build -d
 ```
 
 Default web URL in that setup: `http://localhost:8080`

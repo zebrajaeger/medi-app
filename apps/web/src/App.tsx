@@ -211,6 +211,7 @@ const API_BASE_URL = resolveApiBaseUrl();
 const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
 const EVENT_ITEM_PREFIX = "EVENT_ITEM:";
+const OCR_AUTO_APPLY_CONFIDENCE_THRESHOLD = 0.9;
 const ANALYTICS_PERIODS: Array<{ key: AnalyticsPeriod; label: string }> = [
   { key: "day", label: "Tag" },
   { key: "week", label: "Woche" },
@@ -546,9 +547,9 @@ function App(): JSX.Element {
   const [readings, setReadings] = useState<ReadingItem[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
-  const [readingSystolic, setReadingSystolic] = useState("130");
-  const [readingDiastolic, setReadingDiastolic] = useState("85");
-  const [readingPulse, setReadingPulse] = useState("72");
+  const [readingSystolic, setReadingSystolic] = useState("");
+  const [readingDiastolic, setReadingDiastolic] = useState("");
+  const [readingPulse, setReadingPulse] = useState("");
   const [readingSource, setReadingSource] = useState<"MANUAL" | "OCR">("MANUAL");
   const [readingMeasuredAt, setReadingMeasuredAt] = useState(getLocalNowDateTimeValue());
   const [readingContextKeys, setReadingContextKeys] = useState<string[]>([]);
@@ -1872,6 +1873,33 @@ function App(): JSX.Element {
     galleryFileInputRef.current?.click();
   }
 
+  function applyOcrReadingValues(reading: OcrReadingAnalysis["reading"]): boolean {
+    const { systolic, diastolic, pulse } = reading;
+    if (systolic === null && diastolic === null && pulse === null) {
+      return false;
+    }
+
+    if (systolic !== null) {
+      setReadingSystolic(String(Math.trunc(systolic)));
+    }
+    if (diastolic !== null) {
+      setReadingDiastolic(String(Math.trunc(diastolic)));
+    }
+    if (pulse !== null) {
+      setReadingPulse(String(Math.trunc(pulse)));
+    }
+
+    setReadingSource("OCR");
+    return true;
+  }
+
+  function shouldAutoApplyOcrValues(reading: OcrReadingAnalysis["reading"]): boolean {
+    if (reading.confidence === null || reading.confidence < OCR_AUTO_APPLY_CONFIDENCE_THRESHOLD) {
+      return false;
+    }
+    return reading.systolic !== null || reading.diastolic !== null || reading.pulse !== null;
+  }
+
   async function handleAnalyzeReadingPhoto(): Promise<void> {
     if (ocrRequestInFlightRef.current) {
       setOcrStatus({ state: "running", message: "OCR laeuft bereits. Bitte kurz warten." });
@@ -1913,17 +1941,29 @@ function App(): JSX.Element {
 
       const payload = (await response.json()) as OcrAnalyzeResponse;
       setOcrAnalysis(payload.analysis);
+      const autoApplied =
+        shouldAutoApplyOcrValues(payload.analysis.reading) &&
+        applyOcrReadingValues(payload.analysis.reading);
+      const savedImageHint = payload.analysis.savedImage
+        ? ` Testbild gespeichert: ${payload.analysis.savedImage.fileName}`
+        : "";
 
-      if (payload.analysis.savedImage) {
-        setNotice(`OCR abgeschlossen. Testbild gespeichert: ${payload.analysis.savedImage.fileName}`);
+      if (autoApplied) {
+        const message = `OCR abgeschlossen. Werte wurden automatisch uebernommen.${savedImageHint}`;
+        setNotice(message);
         setOcrStatus({
           state: "success",
-          message: `OCR abgeschlossen. Testbild gespeichert: ${payload.analysis.savedImage.fileName}`,
+          message,
         });
+        return;
+      }
+
+      if (payload.analysis.savedImage) {
+        setNotice(`OCR abgeschlossen. Bitte Werte pruefen und uebernehmen.${savedImageHint}`);
       } else {
         setNotice("OCR abgeschlossen. Bitte Werte pruefen und uebernehmen.");
-        setOcrStatus({ state: "success", message: "OCR abgeschlossen. Bitte Werte pruefen und uebernehmen." });
       }
+      setOcrStatus({ state: "success", message: "OCR abgeschlossen. Bitte Werte pruefen und uebernehmen." });
     } catch {
       setError("OCR-Auswertung fehlgeschlagen.");
       setOcrStatus({ state: "error", message: "OCR-Auswertung fehlgeschlagen." });
@@ -1938,23 +1978,12 @@ function App(): JSX.Element {
       return;
     }
 
-    const { systolic, diastolic, pulse } = ocrAnalysis.reading;
-    if (systolic === null && diastolic === null && pulse === null) {
+    const applied = applyOcrReadingValues(ocrAnalysis.reading);
+    if (!applied) {
       setError("Keine auswertbaren OCR-Werte gefunden. Bitte Werte manuell eingeben.");
       return;
     }
 
-    if (systolic !== null) {
-      setReadingSystolic(String(systolic));
-    }
-    if (diastolic !== null) {
-      setReadingDiastolic(String(diastolic));
-    }
-    if (pulse !== null) {
-      setReadingPulse(String(pulse));
-    }
-
-    setReadingSource("OCR");
     setNotice("OCR-Werte uebernommen. Bitte kurz pruefen und dann speichern.");
     setOcrStatus({ state: "success", message: "OCR-Werte uebernommen. Du kannst jetzt speichern." });
   }
@@ -2050,12 +2079,25 @@ function App(): JSX.Element {
       return;
     }
 
+    if (!readingSystolic || !readingDiastolic || !readingPulse) {
+      setError("Bitte Systolisch, Diastolisch und Puls eingeben.");
+      return;
+    }
+
+    const systolicValue = Number(readingSystolic);
+    const diastolicValue = Number(readingDiastolic);
+    const pulseValue = Number(readingPulse);
+    if (!Number.isFinite(systolicValue) || !Number.isFinite(diastolicValue) || !Number.isFinite(pulseValue)) {
+      setError("Messwerte enthalten ungueltige Zahlen.");
+      return;
+    }
+
     setSubmitting(true);
 
     const readingPayload: Record<string, unknown> = {
-      systolic: Number(readingSystolic),
-      diastolic: Number(readingDiastolic),
-      pulse: Number(readingPulse),
+      systolic: systolicValue,
+      diastolic: diastolicValue,
+      pulse: pulseValue,
       measuredAt: toIsoDateTimeValue(readingMeasuredAt),
       contexts: readingContextKeys,
       notes: readingNotes || undefined,
@@ -2070,6 +2112,9 @@ function App(): JSX.Element {
         return false;
       }
 
+      setReadingSystolic("");
+      setReadingDiastolic("");
+      setReadingPulse("");
       setReadingNotes("");
       resetOcrDraft();
       setCaptureView("overview");
@@ -2098,6 +2143,9 @@ function App(): JSX.Element {
         return;
       }
 
+      setReadingSystolic("");
+      setReadingDiastolic("");
+      setReadingPulse("");
       setReadingNotes("");
       resetOcrDraft();
       setCaptureView("overview");

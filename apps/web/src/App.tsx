@@ -1850,8 +1850,9 @@ function App(): JSX.Element {
       setOcrImageDataUrl(optimizedDataUrl);
       setOcrImagePreviewUrl(optimizedDataUrl);
       setOcrAnalysis(null);
-      setNotice("Foto bereit. Starte OCR mit dem Button darunter.");
-      setOcrStatus({ state: "neutral", message: "Foto bereit. OCR kann jetzt gestartet werden." });
+      setNotice("Foto bereit. OCR wird automatisch gestartet.");
+      setOcrStatus({ state: "running", message: "Foto bereit. OCR startet automatisch..." });
+      void handleAnalyzeReadingPhoto(optimizedDataUrl);
     } catch {
       setError("Foto konnte nicht verarbeitet werden.");
       setOcrStatus({ state: "error", message: "Foto konnte nicht verarbeitet werden." });
@@ -1900,13 +1901,14 @@ function App(): JSX.Element {
     return reading.systolic !== null || reading.diastolic !== null || reading.pulse !== null;
   }
 
-  async function handleAnalyzeReadingPhoto(): Promise<void> {
+  async function handleAnalyzeReadingPhoto(imageDataUrlOverride?: string): Promise<void> {
     if (ocrRequestInFlightRef.current) {
       setOcrStatus({ state: "running", message: "OCR laeuft bereits. Bitte kurz warten." });
       return;
     }
 
-    if (!ocrImageDataUrl) {
+    const imageDataUrl = imageDataUrlOverride ?? ocrImageDataUrl;
+    if (!imageDataUrl) {
       setError("Bitte zuerst ein Foto auswaehlen.");
       setOcrStatus({ state: "error", message: "Bitte zuerst ein Foto auswaehlen." });
       return;
@@ -1926,7 +1928,7 @@ function App(): JSX.Element {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          imageDataUrl: ocrImageDataUrl,
+          imageDataUrl,
           saveTestImage: ocrSaveTestImage,
         }),
       });

@@ -411,6 +411,28 @@ h4.subheading {
   gap: 0.45rem;
 }
 
+.ocr-status {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ocr-status-neutral {
+  color: #325b58;
+}
+
+.ocr-status-running {
+  color: #1d4f83;
+}
+
+.ocr-status-success {
+  color: #1f6d47;
+}
+
+.ocr-status-error {
+  color: #8a2f2f;
+}
+
 .ocr-result-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

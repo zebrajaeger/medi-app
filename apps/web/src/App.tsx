@@ -149,6 +149,8 @@ type OcrAnalyzeResponse = {
   analysis: OcrReadingAnalysis;
 };
 
+type OcrStatusState = "neutral" | "running" | "success" | "error";
+
 type ReminderNotificationState =
   | "checking"
   | "active"
@@ -591,8 +593,10 @@ function App(): JSX.Element {
   const [newCatalogKey, setNewCatalogKey] = useState("");
   const [newCatalogLabel, setNewCatalogLabel] = useState("");
   const [newCatalogMetadata, setNewCatalogMetadata] = useState("");
+  const [ocrStatus, setOcrStatus] = useState<{ state: OcrStatusState; message: string } | null>(null);
   const cameraFileInputRef = useRef<HTMLInputElement | null>(null);
   const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+  const ocrRequestInFlightRef = useRef(false);
   const cameraCaptureAvailable = useMemo(() => {
     if (typeof navigator === "undefined" || typeof window === "undefined" || typeof document === "undefined") {
       return false;
@@ -1744,6 +1748,8 @@ function App(): JSX.Element {
     setOcrImagePreviewUrl(null);
     setOcrAnalysis(null);
     setOcrAnalyzing(false);
+    ocrRequestInFlightRef.current = false;
+    setOcrStatus(null);
     setReadingSource("MANUAL");
   }
 
@@ -1758,6 +1764,7 @@ function App(): JSX.Element {
 
     if (!file.type.startsWith("image/")) {
       setError("Bitte ein Bild auswaehlen.");
+      setOcrStatus({ state: "error", message: "Ungueltige Datei. Bitte ein Bild auswaehlen." });
       resetOcrDraft();
       inputElement.value = "";
       return;
@@ -1779,8 +1786,10 @@ function App(): JSX.Element {
       setOcrImagePreviewUrl(optimizedDataUrl);
       setOcrAnalysis(null);
       setNotice("Foto bereit. Starte OCR mit dem Button darunter.");
+      setOcrStatus({ state: "neutral", message: "Foto bereit. OCR kann jetzt gestartet werden." });
     } catch {
       setError("Foto konnte nicht verarbeitet werden.");
+      setOcrStatus({ state: "error", message: "Foto konnte nicht verarbeitet werden." });
       resetOcrDraft();
     } finally {
       inputElement.value = "";
@@ -1796,14 +1805,22 @@ function App(): JSX.Element {
   }
 
   async function handleAnalyzeReadingPhoto(): Promise<void> {
-    if (!ocrImageDataUrl) {
-      setError("Bitte zuerst ein Foto auswaehlen.");
+    if (ocrRequestInFlightRef.current) {
+      setOcrStatus({ state: "running", message: "OCR laeuft bereits. Bitte kurz warten." });
       return;
     }
 
+    if (!ocrImageDataUrl) {
+      setError("Bitte zuerst ein Foto auswaehlen.");
+      setOcrStatus({ state: "error", message: "Bitte zuerst ein Foto auswaehlen." });
+      return;
+    }
+
+    ocrRequestInFlightRef.current = true;
     setError(null);
     setNotice(null);
     setOcrAnalyzing(true);
+    setOcrStatus({ state: "running", message: "OCR wird ausgefuehrt. Das kann einige Sekunden dauern." });
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/ocr/readings/analyze`, {
@@ -1820,7 +1837,9 @@ function App(): JSX.Element {
 
       if (!response.ok) {
         const apiMessage = await readApiErrorMessage(response);
-        setError(apiMessage ?? "OCR-Auswertung fehlgeschlagen.");
+        const message = apiMessage ?? "OCR-Auswertung fehlgeschlagen.";
+        setError(message);
+        setOcrStatus({ state: "error", message });
         return;
       }
 
@@ -1829,12 +1848,19 @@ function App(): JSX.Element {
 
       if (payload.analysis.savedImage) {
         setNotice(`OCR abgeschlossen. Testbild gespeichert: ${payload.analysis.savedImage.fileName}`);
+        setOcrStatus({
+          state: "success",
+          message: `OCR abgeschlossen. Testbild gespeichert: ${payload.analysis.savedImage.fileName}`,
+        });
       } else {
         setNotice("OCR abgeschlossen. Bitte Werte pruefen und uebernehmen.");
+        setOcrStatus({ state: "success", message: "OCR abgeschlossen. Bitte Werte pruefen und uebernehmen." });
       }
     } catch {
       setError("OCR-Auswertung fehlgeschlagen.");
+      setOcrStatus({ state: "error", message: "OCR-Auswertung fehlgeschlagen." });
     } finally {
+      ocrRequestInFlightRef.current = false;
       setOcrAnalyzing(false);
     }
   }
@@ -1862,11 +1888,13 @@ function App(): JSX.Element {
 
     setReadingSource("OCR");
     setNotice("OCR-Werte uebernommen. Bitte kurz pruefen und dann speichern.");
+    setOcrStatus({ state: "success", message: "OCR-Werte uebernommen. Du kannst jetzt speichern." });
   }
 
   function handleClearOcrPhoto(): void {
     resetOcrDraft();
     setNotice("Foto entfernt.");
+    setOcrStatus({ state: "neutral", message: "Foto entfernt." });
   }
 
   async function handleLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -2322,6 +2350,11 @@ function App(): JSX.Element {
                   Foto entfernen
                 </button>
               </div>
+              {ocrStatus ? (
+                <p className={`ocr-status ocr-status-${ocrStatus.state}`} aria-live="polite">
+                  {ocrStatus.message}
+                </p>
+              ) : null}
               {ocrAnalysis ? (
                 <div className="ocr-result-grid">
                   <div>

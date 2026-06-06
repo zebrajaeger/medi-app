@@ -13,6 +13,7 @@ import { AuthService, SESSION_COOKIE_NAME, type AuthUser } from "./services/auth
 import {
   HealthRecordService,
   HealthValidationError,
+  type AnalyticsPeriod,
   type HealthRecordServiceContract,
 } from "./services/healthRecordService.js";
 import {
@@ -38,6 +39,17 @@ import {
   LlmProviderValidationError,
   type LlmProviderServiceContract,
 } from "./services/llmProviderService.js";
+import {
+  OcrCaptureService,
+  OcrCaptureUpstreamError,
+  OcrCaptureValidationError,
+  type OcrCaptureServiceContract,
+} from "./services/ocrCaptureService.js";
+import {
+  PatternInsightService,
+  type PatternInsightCandidate,
+  type PatternInsightSnapshot,
+} from "./services/patternInsightService.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -57,6 +69,8 @@ interface BuildAppOptions {
   reminderPushService?: ReminderPushServiceContract;
   reminderScheduleService?: ReminderScheduleServiceContract;
   llmProviderService?: LlmProviderServiceContract;
+  ocrCaptureService?: OcrCaptureServiceContract;
+  patternInsightService?: PatternInsightServiceContract;
 }
 
 interface ReminderSettingsServiceContract {
@@ -78,6 +92,17 @@ interface ReminderScheduleServiceContract {
   ): ReminderScheduleItem[];
 }
 
+interface PatternInsightServiceContract {
+  buildSnapshot(input: {
+    period: AnalyticsPeriod;
+    from: string | null;
+    to: string;
+    readings: unknown[];
+    events: unknown[];
+  }): PatternInsightSnapshot;
+  findCandidate(snapshot: PatternInsightSnapshot, candidateId: string): PatternInsightCandidate | null;
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const authService = options.authService ?? new AuthService(new PrismaAuthRepository(prisma));
   const healthRecordService = options.healthRecordService ?? HealthRecordService.fromPrisma(prisma);
@@ -86,8 +111,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const reminderPushService = options.reminderPushService ?? ReminderPushService.fromPrisma(prisma);
   const reminderScheduleService = options.reminderScheduleService ?? new ReminderScheduleService();
   const llmProviderService = options.llmProviderService ?? LlmProviderService.fromEnvironment();
+  const ocrCaptureService =
+    options.ocrCaptureService ?? OcrCaptureService.fromEnvironment(process.env, llmProviderService);
+  const patternInsightService = options.patternInsightService ?? new PatternInsightService();
+  const bodyLimit = resolveApiBodyLimit();
   const app = Fastify({
     logger: options.logger ?? true,
+    bodyLimit,
   });
 
   app.decorateRequest("authUser", null);
@@ -220,6 +250,47 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
             "LLM model list request failed",
           );
           reply.status(502).send({ message: "LLM-Provider Modellliste nicht erreichbar." });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post<{
+    Body: {
+      imageDataUrl?: string;
+      saveTestImage?: boolean;
+    };
+  }>(
+    "/api/ocr/readings/analyze",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const analysis = await ocrCaptureService.analyzeReadingImage(request.authUser!.id, request.body);
+        reply.send({ analysis });
+      } catch (error) {
+        if (
+          error instanceof OcrCaptureValidationError ||
+          error instanceof LlmProviderDisabledError ||
+          error instanceof LlmProviderConfigError ||
+          error instanceof LlmProviderValidationError
+        ) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        if (error instanceof OcrCaptureUpstreamError || error instanceof LlmProviderUpstreamError) {
+          request.log.warn(
+            {
+              ocrError: {
+                message: error.message,
+              },
+            },
+            "OCR reading analysis request failed",
+          );
+          reply.status(502).send({ message: "OCR-Auswertung derzeit nicht erreichbar." });
           return;
         }
         throw error;
@@ -734,6 +805,132 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
 
   app.get(
+    "/api/analytics/insights",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      try {
+        const query = request.query as { period?: string };
+        const analytics = await healthRecordService.getAnalytics(request.authUser!.id, {
+          period: query.period,
+        });
+        const snapshot = patternInsightService.buildSnapshot({
+          period: analytics.period,
+          from: analytics.from,
+          to: analytics.to,
+          readings: analytics.readings,
+          events: analytics.events,
+        });
+        reply.send(snapshot);
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post<{
+    Body: {
+      period?: string;
+      insightId?: string;
+    };
+  }>(
+    "/api/analytics/insights/explanations",
+    {
+      preHandler: app.authenticate,
+    },
+    async (request, reply) => {
+      const period = typeof request.body?.period === "string" ? request.body.period : undefined;
+      const insightId = request.body?.insightId?.trim();
+      if (!insightId) {
+        reply.status(400).send({ message: "insightId ist erforderlich." });
+        return;
+      }
+
+      try {
+        const analytics = await healthRecordService.getAnalytics(request.authUser!.id, {
+          period,
+        });
+        const snapshot = patternInsightService.buildSnapshot({
+          period: analytics.period,
+          from: analytics.from,
+          to: analytics.to,
+          readings: analytics.readings,
+          events: analytics.events,
+        });
+        const candidate = patternInsightService.findCandidate(snapshot, insightId);
+        if (!candidate) {
+          reply.status(404).send({ message: "Insight nicht gefunden." });
+          return;
+        }
+
+        const prompt = buildInsightExplanationPrompt(candidate);
+        try {
+          const result = await llmProviderService.requestText(prompt, {
+            systemPrompt:
+              "Formuliere neutral auf Deutsch. Keine Diagnose, keine Therapieempfehlung, keine medizinischen Handlungsanweisungen.",
+          });
+          reply.send({
+            available: true,
+            candidate,
+            explanation: {
+              text: result.text,
+              providerName: result.providerName,
+              model: result.model,
+              latencyMs: result.latencyMs,
+              attempts: result.attempts,
+            },
+          });
+        } catch (error) {
+          if (
+            error instanceof LlmProviderDisabledError ||
+            error instanceof LlmProviderConfigError ||
+            error instanceof LlmProviderValidationError
+          ) {
+            reply.send({
+              available: false,
+              candidate,
+              reason: error.message,
+              explanation: null,
+            });
+            return;
+          }
+          if (error instanceof LlmProviderUpstreamError) {
+            request.log.warn(
+              {
+                llmError: {
+                  message: error.message,
+                  statusCode: error.statusCode ?? null,
+                  retryable: error.retryable,
+                },
+              },
+              "LLM insight explanation request failed",
+            );
+            reply.send({
+              available: false,
+              candidate,
+              reason: "LLM-Provider fuer Erklaerungen derzeit nicht erreichbar.",
+              explanation: null,
+            });
+            return;
+          }
+          throw error;
+        }
+      } catch (error) {
+        if (error instanceof HealthValidationError) {
+          reply.status(400).send({ message: error.message });
+          return;
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.get(
     "/api/export",
     {
       preHandler: app.authenticate,
@@ -778,4 +975,53 @@ function isDatabaseUnavailableError(error: unknown): boolean {
 
   const message = "message" in error && typeof error.message === "string" ? error.message : "";
   return message.toLowerCase().includes("can't reach database server");
+}
+
+function buildInsightExplanationPrompt(candidate: PatternInsightCandidate): string {
+  const valueText =
+    candidate.value !== null
+      ? `${candidate.value}${candidate.unit ? ` ${candidate.unit}` : ""}`
+      : "ohne Mengenangabe";
+  const limitations = candidate.transparency.limitations.map((item) => `- ${item}`).join("\n");
+
+  return [
+    "Fasse folgende Beobachtung in 2-4 neutralen Saetzen zusammen:",
+    `Ereignisbereich: ${candidate.eventType}`,
+    `Eintrag: ${candidate.itemKey}`,
+    `Menge: ${valueText}`,
+    `Analysefenster: 0 bis ${candidate.window.endOffsetMinutes} Minuten nach Ereignis`,
+    `Systolische Differenz zur Baseline: ${formatDelta(candidate.delta.systolic)} mmHg`,
+    `Diastolische Differenz zur Baseline: ${formatDelta(candidate.delta.diastolic)} mmHg`,
+    `Puls-Differenz zur Baseline: ${formatDelta(candidate.delta.pulse)} bpm`,
+    `Event-Anzahl: ${candidate.transparency.eventCount}`,
+    `Passende Messwerte: ${candidate.transparency.sampleCount}`,
+    `Baseline-Messwerte: ${candidate.transparency.baselineSampleCount}`,
+    `Unsicherheit: ${candidate.transparency.uncertainty}`,
+    "Limitations:",
+    limitations,
+    "Beende mit einem Hinweis, dass dies eine persoenliche Beobachtung und keine medizinische Diagnose ist.",
+  ].join("\n");
+}
+
+function formatDelta(value: number | null): string {
+  if (value === null) {
+    return "n/a";
+  }
+  return value >= 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
+}
+
+function resolveApiBodyLimit(): number {
+  const defaultLimit = 8 * 1024 * 1024;
+  const configured = Number(process.env.API_BODY_LIMIT_BYTES ?? defaultLimit);
+  if (!Number.isFinite(configured)) {
+    return defaultLimit;
+  }
+  const rounded = Math.floor(configured);
+  if (rounded < 256 * 1024) {
+    return 256 * 1024;
+  }
+  if (rounded > 50 * 1024 * 1024) {
+    return 50 * 1024 * 1024;
+  }
+  return rounded;
 }

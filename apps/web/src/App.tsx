@@ -84,6 +84,72 @@ type AnalyticsSnapshotResponse = {
   summary: AnalyticsSummaryPayload;
 };
 
+type PatternInsightUncertainty = "LOW" | "MEDIUM" | "HIGH";
+
+type PatternInsightCandidate = {
+  id: string;
+  period: AnalyticsPeriod;
+  analysisRange: {
+    from: string | null;
+    to: string;
+  };
+  eventType: string;
+  itemKey: string;
+  value: number | null;
+  unit: string | null;
+  window: {
+    startOffsetMinutes: number;
+    endOffsetMinutes: number;
+  };
+  observation: string;
+  baseline: {
+    avgSystolic: number | null;
+    avgDiastolic: number | null;
+    avgPulse: number | null;
+  };
+  afterEvent: {
+    avgSystolic: number | null;
+    avgDiastolic: number | null;
+    avgPulse: number | null;
+  };
+  delta: {
+    systolic: number | null;
+    diastolic: number | null;
+    pulse: number | null;
+  };
+  transparency: {
+    eventCount: number;
+    sampleCount: number;
+    baselineSampleCount: number;
+    outlierExcludedCount: number;
+    overlapCount: number;
+    uncertainty: PatternInsightUncertainty;
+    limitations: string[];
+  };
+};
+
+type PatternInsightSnapshotResponse = {
+  period: AnalyticsPeriod;
+  from: string | null;
+  to: string;
+  generatedAt: string;
+  disclaimer: string;
+  candidates: PatternInsightCandidate[];
+};
+
+type PatternInsightExplanationResponse = {
+  available: boolean;
+  candidate: PatternInsightCandidate;
+  explanation: {
+    text: string;
+    providerName: string;
+    model: string;
+    latencyMs: number;
+    attempts: number;
+  } | null;
+  reason?: string;
+};
+
 type ReminderWeekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
 
 type ReminderSettingsPayload = {
@@ -339,6 +405,31 @@ function average(values: number[]): number {
   }
   const total = values.reduce((sum, value) => sum + value, 0);
   return total / values.length;
+}
+
+function formatMetricValue(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "-";
+  }
+  return value.toFixed(1);
+}
+
+function formatSignedMetricValue(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "-";
+  }
+  const rounded = value.toFixed(1);
+  return value > 0 ? `+${rounded}` : rounded;
+}
+
+function getUncertaintyLabel(value: PatternInsightUncertainty): string {
+  if (value === "LOW") {
+    return "Niedrig";
+  }
+  if (value === "MEDIUM") {
+    return "Mittel";
+  }
+  return "Hoch";
 }
 
 function sanitizeShortNumericInput(value: string): string {
@@ -650,6 +741,21 @@ function App(): JSX.Element {
   const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>("week");
   const [analyticsSnapshot, setAnalyticsSnapshot] = useState<AnalyticsSnapshotResponse | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [insightSnapshot, setInsightSnapshot] = useState<PatternInsightSnapshotResponse | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [selectedInsightId, setSelectedInsightId] = useState<string | null>(null);
+  const [insightExplanations, setInsightExplanations] = useState<
+    Record<
+      string,
+      {
+        loading: boolean;
+        text: string | null;
+        reason: string | null;
+        providerName?: string;
+        model?: string;
+      }
+    >
+  >({});
   const [installabilityState, setInstallabilityState] = useState<InstallabilityState>("checking");
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
@@ -889,6 +995,37 @@ function App(): JSX.Element {
     return analyticsSnapshot.summary;
   }, [analyticsSnapshot, analyticsPeriod]);
 
+  const analyticsInsights = useMemo(() => {
+    if (insightSnapshot?.period !== analyticsPeriod) {
+      return [];
+    }
+    return insightSnapshot.candidates ?? [];
+  }, [insightSnapshot, analyticsPeriod]);
+
+  const selectedInsight = useMemo(() => {
+    if (!analyticsInsights.length) {
+      return null;
+    }
+    if (!selectedInsightId) {
+      return analyticsInsights[0] ?? null;
+    }
+    return analyticsInsights.find((item) => item.id === selectedInsightId) ?? analyticsInsights[0] ?? null;
+  }, [analyticsInsights, selectedInsightId]);
+
+  const selectedInsightExplanation = selectedInsight ? insightExplanations[selectedInsight.id] ?? null : null;
+
+  useEffect(() => {
+    if (!analyticsInsights.length) {
+      if (selectedInsightId !== null) {
+        setSelectedInsightId(null);
+      }
+      return;
+    }
+    if (!selectedInsightId || !analyticsInsights.some((item) => item.id === selectedInsightId)) {
+      setSelectedInsightId(analyticsInsights[0]!.id);
+    }
+  }, [analyticsInsights, selectedInsightId]);
+
   const readingStats = useMemo(() => {
     if (analyticsSummary) {
       if (analyticsSummary.readingCount === 0) {
@@ -995,75 +1132,6 @@ function App(): JSX.Element {
           nearbyEvents: Array<{ id: string; label: string; minutesOffset: number }>;
         } => item !== null,
       );
-  }, [analyticsReadings, analyticsEvents, areaLabelMap, itemLabelMap]);
-
-  const correlationRows = useMemo(() => {
-    if (!analyticsReadings.length || !analyticsEvents.length) {
-      return [];
-    }
-
-    const baselineSystolic = average(analyticsReadings.map((item) => item.systolic));
-    const windowMs = 4 * 60 * 60 * 1000;
-    const buckets = new Map<
-      string,
-      { label: string; eventCount: number; readingValues: number[]; baseline: number; delta: number }
-    >();
-
-    for (const event of analyticsEvents) {
-      const occurredAt = parseIsoDate(event.occurredAt);
-      if (!occurredAt) {
-        continue;
-      }
-
-      const itemKey = typeof event.payload?.itemKey === "string" ? event.payload.itemKey : "";
-      if (!itemKey) {
-        continue;
-      }
-      const value = typeof event.payload?.value === "number" ? event.payload.value : null;
-      const unit = typeof event.payload?.unit === "string" ? event.payload.unit.trim() : "";
-      const areaLabel = areaLabelMap.get(event.type) ?? event.type;
-      const itemLabel = itemLabelMap.get(`${event.type}|${itemKey}`) ?? itemKey;
-      const signature = `${event.type}|${itemKey}`;
-      const label = `${areaLabel}: ${itemLabel}${value !== null ? ` (${value}${unit ? ` ${unit}` : ""})` : ""}`;
-
-      const matchingReadings = analyticsReadings.filter((reading) => {
-        const measuredAt = parseIsoDate(reading.measuredAt);
-        if (!measuredAt) {
-          return false;
-        }
-        const delta = measuredAt.getTime() - occurredAt.getTime();
-        return delta >= 0 && delta <= windowMs;
-      });
-      if (!matchingReadings.length) {
-        continue;
-      }
-
-      const existing = buckets.get(signature) ?? {
-        label,
-        eventCount: 0,
-        readingValues: [],
-        baseline: baselineSystolic,
-        delta: 0,
-      };
-      existing.eventCount += 1;
-      existing.readingValues.push(...matchingReadings.map((reading) => reading.systolic));
-      buckets.set(signature, existing);
-    }
-
-    return Array.from(buckets.values())
-      .map((bucket) => {
-        const avgAfter = average(bucket.readingValues);
-        const delta = avgAfter - bucket.baseline;
-        return {
-          ...bucket,
-          avgAfter,
-          delta,
-          sampleSize: bucket.readingValues.length,
-        };
-      })
-      .filter((item) => item.sampleSize > 0)
-      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
-      .slice(0, 6);
   }, [analyticsReadings, analyticsEvents, areaLabelMap, itemLabelMap]);
 
   const analyticsChart = useMemo(() => {
@@ -1335,18 +1403,32 @@ function App(): JSX.Element {
     }
 
     setAnalyticsLoading(true);
+    setInsightsLoading(true);
+    setInsightExplanations({});
     try {
-      const response = await fetch(`${API_BASE_URL}/api/analytics/summary?period=${period}`, {
-        credentials: "include",
-      });
-      if (!response.ok) {
-        return;
+      const [summaryResponse, insightResponse] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/analytics/summary?period=${period}`, {
+          credentials: "include",
+        }),
+        fetch(`${API_BASE_URL}/api/analytics/insights?period=${period}`, {
+          credentials: "include",
+        }),
+      ]);
+
+      if (summaryResponse.ok) {
+        const summaryPayload = (await summaryResponse.json()) as AnalyticsSnapshotResponse;
+        setAnalyticsSnapshot(summaryPayload);
       }
 
-      const payload = (await response.json()) as AnalyticsSnapshotResponse;
-      setAnalyticsSnapshot(payload);
+      if (insightResponse.ok) {
+        const insightPayload = (await insightResponse.json()) as PatternInsightSnapshotResponse;
+        setInsightSnapshot(insightPayload);
+      } else {
+        setInsightSnapshot(null);
+      }
     } finally {
       setAnalyticsLoading(false);
+      setInsightsLoading(false);
     }
   }
 
@@ -1442,6 +1524,82 @@ function App(): JSX.Element {
     await loadAnalyticsData(analyticsPeriod);
   }
 
+  async function handleLoadInsightExplanation(candidate: PatternInsightCandidate): Promise<void> {
+    const existing = insightExplanations[candidate.id];
+    if (existing?.loading) {
+      return;
+    }
+
+    setInsightExplanations((current) => ({
+      ...current,
+      [candidate.id]: {
+        loading: true,
+        text: current[candidate.id]?.text ?? null,
+        reason: null,
+      },
+    }));
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/analytics/insights/explanations`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          period: analyticsPeriod,
+          insightId: candidate.id,
+        }),
+      });
+
+      if (!response.ok) {
+        const apiMessage = await readApiErrorMessage(response);
+        setInsightExplanations((current) => ({
+          ...current,
+          [candidate.id]: {
+            loading: false,
+            text: null,
+            reason: apiMessage ?? "Erklaerung konnte nicht geladen werden.",
+          },
+        }));
+        return;
+      }
+
+      const payload = (await response.json()) as PatternInsightExplanationResponse;
+      if (!payload.available || !payload.explanation?.text) {
+        setInsightExplanations((current) => ({
+          ...current,
+          [candidate.id]: {
+            loading: false,
+            text: null,
+            reason: payload.reason ?? "Erklaerung ist derzeit nicht verfuegbar.",
+          },
+        }));
+        return;
+      }
+
+      setInsightExplanations((current) => ({
+        ...current,
+        [candidate.id]: {
+          loading: false,
+          text: payload.explanation?.text ?? null,
+          reason: null,
+          providerName: payload.explanation?.providerName,
+          model: payload.explanation?.model,
+        },
+      }));
+    } catch {
+      setInsightExplanations((current) => ({
+        ...current,
+        [candidate.id]: {
+          loading: false,
+          text: null,
+          reason: "Erklaerung konnte wegen eines Netzwerkfehlers nicht geladen werden.",
+        },
+      }));
+    }
+  }
+
   useEffect(() => {
     let mounted = true;
 
@@ -1470,6 +1628,9 @@ function App(): JSX.Element {
   useEffect(() => {
     if (!user) {
       setAnalyticsSnapshot(null);
+      setInsightSnapshot(null);
+      setSelectedInsightId(null);
+      setInsightExplanations({});
       setReminderSettings(normalizeReminderSettings(DEFAULT_REMINDER_SETTINGS));
       setReminderPushStatus(DEFAULT_REMINDER_PUSH_STATUS);
       setReminderSchedulePreview([]);
@@ -2886,6 +3047,16 @@ function App(): JSX.Element {
       analyticsPeriodStart !== null
         ? `Ab ${analyticsPeriodStart.toLocaleDateString()} bis ${periodEnd.toLocaleDateString()}`
         : "Gesamter verfuegbarer Zeitraum";
+    const selectedAreaLabel = selectedInsight
+      ? areaLabelMap.get(selectedInsight.eventType) ?? selectedInsight.eventType
+      : "";
+    const selectedItemLabel = selectedInsight
+      ? itemLabelMap.get(`${selectedInsight.eventType}|${selectedInsight.itemKey}`) ?? selectedInsight.itemKey
+      : "";
+    const selectedValueLabel =
+      selectedInsight && selectedInsight.value !== null
+        ? `${selectedInsight.value}${selectedInsight.unit ? ` ${selectedInsight.unit}` : ""}`
+        : "";
 
     return (
       <section className="analytics-layout">
@@ -3075,22 +3246,106 @@ function App(): JSX.Element {
         </div>
 
         <section className="page-panel">
-          <h3>Event-Muster (4h nach Ereignis)</h3>
-          {correlationRows.length ? (
-            <ul className="insight-list">
-              {correlationRows.map((row) => (
-                <li key={row.label}>
-                  <strong>{row.label}</strong>
-                  <span>
-                    Avg Systolisch danach: {row.avgAfter.toFixed(1)} ({row.delta >= 0 ? "+" : ""}
-                    {row.delta.toFixed(1)} gg. Zeitraum-Baseline), Samples: {row.sampleSize}, Events:{" "}
-                    {row.eventCount}
-                  </span>
-                </li>
-              ))}
-            </ul>
+          <h3>Musterbeobachtungen</h3>
+          {insightsLoading ? <p className="muted-text">Musteranalyse wird aktualisiert...</p> : null}
+          <p className="muted-text">
+            {insightSnapshot?.disclaimer ??
+              "Musterbeobachtungen sind persoenliche Datenauswertungen und keine medizinische Diagnose."}
+          </p>
+          {analyticsInsights.length ? (
+            <div className="insight-layout">
+              <div className="insight-chip-grid">
+                {analyticsInsights.map((candidate) => {
+                  const areaLabel = areaLabelMap.get(candidate.eventType) ?? candidate.eventType;
+                  const itemLabel =
+                    itemLabelMap.get(`${candidate.eventType}|${candidate.itemKey}`) ?? candidate.itemKey;
+                  const deltaText = `${formatSignedMetricValue(candidate.delta.systolic)} mmHg`;
+                  const isSelected = selectedInsight?.id === candidate.id;
+
+                  return (
+                    <button
+                      key={candidate.id}
+                      type="button"
+                      className={isSelected ? "insight-chip active" : "insight-chip"}
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setSelectedInsightId(candidate.id);
+                      }}
+                    >
+                      <strong>{`${areaLabel}: ${itemLabel}`}</strong>
+                      <span>{`Delta Syst. ${deltaText}`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedInsight ? (
+                <div className="insight-detail">
+                  <h4>{`${selectedAreaLabel}: ${selectedItemLabel}`}</h4>
+                  {selectedValueLabel ? <p className="muted-text">{`Menge: ${selectedValueLabel}`}</p> : null}
+                  <p>{selectedInsight.observation}</p>
+
+                  <dl className="stats-list insight-stats">
+                    <div>
+                      <dt>Fenster</dt>
+                      <dd>{`+${selectedInsight.window.startOffsetMinutes} bis +${selectedInsight.window.endOffsetMinutes} min`}</dd>
+                    </div>
+                    <div>
+                      <dt>Unsicherheit</dt>
+                      <dd>{getUncertaintyLabel(selectedInsight.transparency.uncertainty)}</dd>
+                    </div>
+                    <div>
+                      <dt>Events</dt>
+                      <dd>{selectedInsight.transparency.eventCount}</dd>
+                    </div>
+                    <div>
+                      <dt>Samples</dt>
+                      <dd>{selectedInsight.transparency.sampleCount}</dd>
+                    </div>
+                    <div>
+                      <dt>Baseline Syst.</dt>
+                      <dd>{formatMetricValue(selectedInsight.baseline.avgSystolic)}</dd>
+                    </div>
+                    <div>
+                      <dt>Nach Event Syst.</dt>
+                      <dd>{formatMetricValue(selectedInsight.afterEvent.avgSystolic)}</dd>
+                    </div>
+                  </dl>
+
+                  <p className="muted-text">
+                    {`Delta: Syst. ${formatSignedMetricValue(selectedInsight.delta.systolic)} / Diast. ${formatSignedMetricValue(selectedInsight.delta.diastolic)} / Puls ${formatSignedMetricValue(selectedInsight.delta.pulse)}`}
+                  </p>
+
+                  <ul className="insight-limitations">
+                    {selectedInsight.transparency.limitations.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+
+                  <div className="insight-explanation">
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      disabled={selectedInsightExplanation?.loading === true}
+                      onClick={() => void handleLoadInsightExplanation(selectedInsight)}
+                    >
+                      {selectedInsightExplanation?.loading ? "Erklaerung laeuft..." : "Erklaerung laden"}
+                    </button>
+                    {selectedInsightExplanation?.text ? (
+                      <p>{selectedInsightExplanation.text}</p>
+                    ) : selectedInsightExplanation?.reason ? (
+                      <p className="muted-text">{selectedInsightExplanation.reason}</p>
+                    ) : (
+                      <p className="muted-text">
+                        Optional: LLM-Erklaerung fasst diese Beobachtung in Klartext zusammen.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ) : (
-            <p className="muted-text">Noch nicht genug Daten fuer Muster im 4-Stunden-Fenster vorhanden.</p>
+            <p className="muted-text">Noch nicht genug Daten fuer strukturierte Musterbeobachtungen vorhanden.</p>
           )}
         </section>
 

@@ -10,9 +10,6 @@ Implemented OpenSpec changes:
 
 - `openspec/changes/bootstrap-health-tracker`
 - `openspec/changes/add-ocr-assisted-capture`
-
-Prepared follow-up change (specification only, not implemented yet):
-
 - `openspec/changes/add-pattern-detection-insights`
 
 Implemented foundation:
@@ -35,6 +32,8 @@ Implemented foundation:
 - OCR capture flow with photo/file picker, automatic OCR run, confidence-based auto-fill, and explicit save step
 - Inline reading validation with visible reasons and disabled save button while values are invalid
 - Mobile-first OCR interaction guards (camera availability handling, in-flight lock, status feedback)
+- Deterministic pattern insights with transparent metadata (window, samples, baseline deltas, limitations)
+- Optional LLM-based plain-language explanations for existing insight candidates with non-LLM fallback
 
 Current stack:
 
@@ -211,6 +210,12 @@ OCR-Endpunkt (authentifiziert):
 - `POST /api/ocr/readings/analyze` mit `{ "imageDataUrl": "...", "saveTestImage": true|false }`
 - liefert nur Kandidatenwerte zur bestaetigten Uebernahme, speichert keine Messung automatisch
 
+Pattern-Insight-Endpunkte (authentifiziert):
+
+- `GET /api/analytics/insights?period=day|week|month|all`
+- `POST /api/analytics/insights/explanations` mit `{ "period": "...", "insightId": "..." }`
+- Erklaerungen sind optional; bei deaktiviertem oder nicht erreichbarem LLM werden strukturierte Insights weiterhin geliefert
+
 ## Data Entry
 
 Manuelle Erfassung ist bereits vorhanden:
@@ -230,6 +235,14 @@ Die Dateneingabe nutzt aktive Katalogwerte konsistent:
 - Kontexte fuer Messungen kommen aus dem Kontext-Katalog.
 - Ereignisse nutzen den Bereich als `type` und validieren `payload.itemKey` plus `payload.value/unit` gegen konfigurierte Werte.
 - Sync-Retries fuer Readings/Ereignisse mit gleicher `externalRef` erzeugen keine Duplikate.
+
+Analytics-Ansicht:
+
+- Zeitraum-basierte Auswertung (Tag/Woche/Monat/Alles) mit Verlauf und Kennzahlen
+- Strukturierte Musterbeobachtungen aus deterministischer Berechnung (ohne LLM-Entscheidungslogik)
+- Transparenz pro Beobachtung: Event-/Sample-Counts, Baseline-Vergleich, Zeitfenster und Limitations
+- Neutraler Hinweistext: keine Diagnose- oder Behandlungsempfehlung
+- Optionaler Button fuer LLM-Klartext-Erklaerung je Beobachtung
 
 ## Verification
 

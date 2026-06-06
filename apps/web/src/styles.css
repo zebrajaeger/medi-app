@@ -735,6 +735,82 @@ h4.subheading {
   font-size: 0.9rem;
 }
 
+.insight-layout {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.insight-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.5rem;
+}
+
+.insight-chip {
+  border: 1px solid #9dbdb9;
+  border-radius: 6px;
+  background: #f8fcfb;
+  color: #1f3d3d;
+  min-height: 3.3rem;
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  display: grid;
+  gap: 0.15rem;
+  cursor: pointer;
+}
+
+.insight-chip strong {
+  font-size: 0.9rem;
+}
+
+.insight-chip span {
+  font-size: 0.84rem;
+  color: #2f5050;
+}
+
+.insight-chip.active {
+  border-color: #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
+}
+
+.insight-chip.active span {
+  color: #eaf8f7;
+}
+
+.insight-detail {
+  border: 1px solid #d0e1df;
+  border-radius: 6px;
+  padding: 0.65rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.insight-detail h4 {
+  margin: 0;
+  font-size: 1rem;
+  color: #153434;
+}
+
+.insight-stats {
+  margin-top: 0.1rem;
+}
+
+.insight-limitations {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+  color: #2f5050;
+}
+
+.insight-explanation {
+  border-top: 1px solid #deebe9;
+  padding-top: 0.5rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
 .overlay-reading-head {
   color: #1f3d3d;
   font-size: 0.92rem;

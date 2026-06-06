@@ -1825,6 +1825,11 @@ function App(): JSX.Element {
     setNotice("OCR-Werte uebernommen. Bitte kurz pruefen und dann speichern.");
   }
 
+  function handleClearOcrPhoto(): void {
+    resetOcrDraft();
+    setNotice("Foto entfernt.");
+  }
+
   async function handleLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setSubmitting(true);
@@ -1899,6 +1904,17 @@ function App(): JSX.Element {
     event.preventDefault();
     setError(null);
     setNotice(null);
+
+    if (ocrAnalyzing) {
+      setError("OCR laeuft noch. Bitte warte kurz.");
+      return;
+    }
+
+    if (ocrImageDataUrl && !ocrAnalysis) {
+      setError("Foto vorhanden. Bitte zuerst OCR ausfuehren oder das Foto entfernen.");
+      return;
+    }
+
     setSubmitting(true);
 
     const readingPayload: Record<string, unknown> = {
@@ -2229,6 +2245,14 @@ function App(): JSX.Element {
                     Werte uebernehmen
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={!ocrImageDataUrl || ocrAnalyzing || submitting}
+                  onClick={handleClearOcrPhoto}
+                >
+                  Foto entfernen
+                </button>
               </div>
               {ocrAnalysis ? (
                 <div className="ocr-result-grid">

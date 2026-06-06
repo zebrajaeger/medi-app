@@ -363,7 +363,13 @@ function App(): JSX.Element {
       return;
     }
     if (!caffeineOptions.some((item) => item.key === caffeineKey)) {
-      setCaffeineKey(caffeineOptions[0]!.key);
+      const fallback = caffeineOptions[0]!;
+      setCaffeineKey(fallback.key);
+      const defaults = getCaffeineDefaults(fallback.metadata ?? null);
+      if (defaults) {
+        setCaffeineAmount(defaults.amount.toString());
+        setCaffeineUnit(defaults.unit);
+      }
     }
   }, [caffeineOptions, caffeineKey]);
 
@@ -411,6 +417,16 @@ function App(): JSX.Element {
     if (doses.length > 0) {
       setMedicationDose(doses[0]!.value.toString());
       setMedicationUnit(doses[0]!.unit);
+    }
+  }
+
+  function handleCaffeineSelection(nextKey: string): void {
+    setCaffeineKey(nextKey);
+    const selected = caffeineOptions.find((item) => item.key === nextKey);
+    const defaults = getCaffeineDefaults(selected?.metadata ?? null);
+    if (defaults) {
+      setCaffeineAmount(defaults.amount.toString());
+      setCaffeineUnit(defaults.unit);
     }
   }
 
@@ -955,44 +971,35 @@ function App(): JSX.Element {
                 </button>
               </div>
             </label>
-            <label>
-              Art
-              <select
-                value={caffeineKey}
-                onChange={(event) => {
-                  const nextKey = event.target.value;
-                  setCaffeineKey(nextKey);
-                  const selected = caffeineOptions.find((item) => item.key === nextKey);
-                  const defaults = getCaffeineDefaults(selected?.metadata ?? null);
-                  if (defaults) {
-                    setCaffeineAmount(defaults.amount.toString());
-                    setCaffeineUnit(defaults.unit);
-                  }
-                }}
-              >
-                {caffeineOptions.map((item) => (
-                  <option key={item.id} value={item.key}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <fieldset className="form-chip-fieldset">
+              <legend>Koffeinart</legend>
+              <div className="chip-grid medication-chip-grid">
+                {caffeineOptions.map((item) => {
+                  const isActive = item.key === caffeineKey;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={isActive ? "choice-chip active" : "choice-chip"}
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        handleCaffeineSelection(item.key);
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {!caffeineOptions.length ? <p className="muted-text">Keine Koffeinarten aktiv.</p> : null}
+            </fieldset>
             <label>
               Menge
               <input
                 inputMode="numeric"
                 value={caffeineAmount}
                 onChange={(value) => {
-                  setCaffeineAmount(value.target.value);
-                }}
-              />
-            </label>
-            <label>
-              Einheit
-              <input
-                value={caffeineUnit}
-                onChange={(event) => {
-                  setCaffeineUnit(event.target.value);
+                  setCaffeineAmount(value.target.value.replace(/[^0-9.]/g, ""));
                 }}
               />
             </label>

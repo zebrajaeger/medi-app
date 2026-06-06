@@ -23,7 +23,7 @@ describe("LlmProviderService", () => {
   it("reports config issues when enabled but required values are missing", async () => {
     const service = LlmProviderService.fromEnvironment({
       LLM_ENABLED: "true",
-      LLM_API_BASE_URL: "https://example.com/v1",
+      LLM_PRIMARY_BASE_URL: "https://example.com/v1",
     });
 
     const status = service.getStatus();
@@ -39,9 +39,9 @@ describe("LlmProviderService", () => {
     const service = LlmProviderService.fromEnvironment(
       {
         LLM_ENABLED: "true",
-        LLM_API_BASE_URL: "https://example.com/v1",
-        LLM_API_KEY: "test-key",
-        LLM_TEXT_MODEL: "test-model",
+        LLM_PRIMARY_BASE_URL: "https://example.com/v1",
+        LLM_PRIMARY_API_KEY: "test-key",
+        LLM_PRIMARY_TEXT_MODEL: "test-model",
         LLM_TIMEOUT_MS: "5000",
         LLM_MAX_RETRIES: "1",
       },
@@ -75,19 +75,35 @@ describe("LlmProviderService", () => {
     });
   });
 
-  it("accepts Ollama fallback environment variables", () => {
+  it("accepts secondary provider environment variables", () => {
     const service = LlmProviderService.fromEnvironment({
       LLM_ENABLED: "true",
-      OLLAMA_BASE_URL: "https://ollama.example/v1",
-      OLLAMA_CLOUD_KEY: "ollama-key",
-      OLLAMA_MODEL: "llama3.1",
+      LLM_SECONDARY_BASE_URL: "https://secondary.example/v1",
+      LLM_SECONDARY_API_KEY: "secondary-key",
+      LLM_SECONDARY_TEXT_MODEL: "llama3.1",
     });
 
     expect(service.getStatus()).toMatchObject({
       enabled: true,
       configured: true,
       textModel: "llama3.1",
-      visionModel: "llama3.1",
+      visionModel: null,
+    });
+  });
+
+  it("keeps legacy env aliases as compatibility fallback", () => {
+    const service = LlmProviderService.fromEnvironment({
+      LLM_ENABLED: "true",
+      OLLAMA_BASE_URL: "https://legacy.example/v1",
+      OLLAMA_CLOUD_KEY: "legacy-key",
+      OLLAMA_MODEL: "legacy-model",
+    });
+
+    expect(service.getStatus()).toMatchObject({
+      enabled: true,
+      configured: true,
+      textModel: "legacy-model",
+      visionModel: "legacy-model",
     });
   });
 
@@ -98,10 +114,10 @@ describe("LlmProviderService", () => {
     const service = LlmProviderService.fromEnvironment(
       {
         LLM_ENABLED: "true",
-        LLM_API_BASE_URL: "https://primary.example/v1",
-        LLM_TEXT_MODEL: "primary-model",
-        OLLAMA_BASE_URL: "https://fallback.example/v1",
-        OLLAMA_MODEL: "fallback-model",
+        LLM_PRIMARY_BASE_URL: "https://primary.example/v1",
+        LLM_PRIMARY_TEXT_MODEL: "primary-model",
+        LLM_SECONDARY_BASE_URL: "https://fallback.example/v1",
+        LLM_SECONDARY_TEXT_MODEL: "fallback-model",
         LLM_MAX_RETRIES: "0",
       },
       async (url) => {
@@ -134,7 +150,7 @@ describe("LlmProviderService", () => {
     expect(result).toMatchObject({
       text: "FALLBACK_OK",
       model: "fallback-model",
-      providerName: "ollama",
+      providerName: "secondary",
     });
   });
 
@@ -142,10 +158,10 @@ describe("LlmProviderService", () => {
     const service = LlmProviderService.fromEnvironment(
       {
         LLM_ENABLED: "true",
-        LLM_API_BASE_URL: "https://primary.example/v1",
-        LLM_TEXT_MODEL: "primary-model",
-        OLLAMA_BASE_URL: "https://fallback.example/v1",
-        OLLAMA_MODEL: "fallback-model",
+        LLM_PRIMARY_BASE_URL: "https://primary.example/v1",
+        LLM_PRIMARY_TEXT_MODEL: "primary-model",
+        LLM_SECONDARY_BASE_URL: "https://fallback.example/v1",
+        LLM_SECONDARY_TEXT_MODEL: "fallback-model",
       },
       async (url) => {
         const requestUrl = typeof url === "string" ? url : url.toString();
@@ -179,7 +195,7 @@ describe("LlmProviderService", () => {
       },
       {
         id: "fallback-model",
-        providerName: "ollama",
+        providerName: "secondary",
         ownedBy: "owner-fallback",
       },
     ]);
@@ -189,8 +205,8 @@ describe("LlmProviderService", () => {
     const service = LlmProviderService.fromEnvironment(
       {
         LLM_ENABLED: "true",
-        LLM_API_BASE_URL: "https://primary.example/v1",
-        LLM_TEXT_MODEL: "primary-model",
+        LLM_PRIMARY_BASE_URL: "https://primary.example/v1",
+        LLM_PRIMARY_TEXT_MODEL: "primary-model",
       },
       async () => new Response("upstream error", { status: 503 }),
     );

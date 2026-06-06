@@ -15,7 +15,7 @@ export interface LlmTextResult {
 
 export interface LlmProviderEntryStatus {
   name: string;
-  source: "llm" | "ollama";
+  source: "primary" | "secondary";
   apiBaseUrl: string | null;
   textModel: string | null;
   visionModel: string | null;
@@ -56,7 +56,7 @@ export interface LlmProviderServiceContract {
 
 interface LlmProviderEntryConfig {
   name: string;
-  source: "llm" | "ollama";
+  source: "primary" | "secondary";
   apiBaseUrl: string | null;
   apiKey: string | null;
   textModel: string | null;
@@ -118,41 +118,60 @@ export class LlmProviderService implements LlmProviderServiceContract {
     const timeoutMs = toIntegerInRange(env.LLM_TIMEOUT_MS, 15000, 1000, 180000);
     const maxRetries = toIntegerInRange(env.LLM_MAX_RETRIES, 1, 0, 5);
 
+    const primaryBaseUrl = firstDefined(env.LLM_PRIMARY_BASE_URL, env.LLM_API_BASE_URL);
+    const primaryApiKey = firstDefined(env.LLM_PRIMARY_API_KEY, env.LLM_API_KEY);
+    const primaryTextModel = firstDefined(env.LLM_PRIMARY_TEXT_MODEL, env.LLM_TEXT_MODEL);
+    const primaryVisionModel = firstDefined(env.LLM_PRIMARY_VISION_MODEL, env.LLM_VISION_MODEL);
+    const secondaryBaseUrl = firstDefined(
+      env.LLM_SECONDARY_BASE_URL,
+      env.OLLAMA_BASE_URL,
+      env.OLLAMA_CLOUD_BASE_URL,
+    );
+    const secondaryApiKey = firstDefined(
+      env.LLM_SECONDARY_API_KEY,
+      env.OLLAMA_API_KEY,
+      env.OLLAMA_CLOUD_KEY,
+    );
+    const secondaryTextModel = firstDefined(env.LLM_SECONDARY_TEXT_MODEL, env.OLLAMA_MODEL);
+    const secondaryVisionModel = firstDefined(
+      env.LLM_SECONDARY_VISION_MODEL,
+      env.OLLAMA_VISION_MODEL,
+      env.OLLAMA_MODEL,
+    );
+
     const hasPrimary =
-      hasNonEmpty(env.LLM_API_BASE_URL) ||
-      hasNonEmpty(env.LLM_API_KEY) ||
-      hasNonEmpty(env.LLM_TEXT_MODEL) ||
-      hasNonEmpty(env.LLM_VISION_MODEL);
-    const hasOllama =
-      hasNonEmpty(env.OLLAMA_BASE_URL) ||
-      hasNonEmpty(env.OLLAMA_CLOUD_BASE_URL) ||
-      hasNonEmpty(env.OLLAMA_CLOUD_KEY) ||
-      hasNonEmpty(env.OLLAMA_API_KEY) ||
-      hasNonEmpty(env.OLLAMA_MODEL) ||
-      hasNonEmpty(env.OLLAMA_VISION_MODEL);
+      hasNonEmpty(primaryBaseUrl) ||
+      hasNonEmpty(primaryApiKey) ||
+      hasNonEmpty(primaryTextModel) ||
+      hasNonEmpty(primaryVisionModel);
+    const hasSecondary =
+      hasNonEmpty(secondaryBaseUrl) ||
+      hasNonEmpty(secondaryApiKey) ||
+      hasNonEmpty(secondaryTextModel) ||
+      hasNonEmpty(secondaryVisionModel);
 
     const providers: LlmProviderEntryConfig[] = [];
-    if (hasPrimary || !hasOllama) {
+    if (hasPrimary || !hasSecondary) {
       providers.push(
         createProviderEntry({
           name: "primary",
-          source: "llm",
-          apiBaseUrl: env.LLM_API_BASE_URL,
-          apiKey: env.LLM_API_KEY,
-          textModel: env.LLM_TEXT_MODEL,
-          visionModel: env.LLM_VISION_MODEL,
+          source: "primary",
+          apiBaseUrl: primaryBaseUrl,
+          apiKey: primaryApiKey,
+          textModel: primaryTextModel,
+          visionModel: primaryVisionModel,
         }),
       );
     }
-    if (hasOllama) {
+    if (hasSecondary) {
       providers.push(
         createProviderEntry({
-          name: "ollama",
-          source: "ollama",
-          apiBaseUrl: env.OLLAMA_BASE_URL ?? env.OLLAMA_CLOUD_BASE_URL,
-          apiKey: env.OLLAMA_CLOUD_KEY ?? env.OLLAMA_API_KEY,
-          textModel: env.OLLAMA_MODEL,
-          visionModel: env.OLLAMA_VISION_MODEL ?? env.OLLAMA_MODEL,
+          name: "secondary",
+          source: "secondary",
+          apiBaseUrl: secondaryBaseUrl,
+          apiKey: secondaryApiKey,
+          textModel: secondaryTextModel,
+          visionModel: secondaryVisionModel,
         }),
       );
     }
@@ -678,9 +697,18 @@ function hasNonEmpty(value: string | undefined): boolean {
   return value.trim().length > 0;
 }
 
+function firstDefined(...values: Array<string | undefined>): string | undefined {
+  for (const value of values) {
+    if (typeof value === "string") {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 function createProviderEntry(input: {
   name: string;
-  source: "llm" | "ollama";
+  source: "primary" | "secondary";
   apiBaseUrl?: string;
   apiKey?: string;
   textModel?: string;

@@ -19,7 +19,7 @@ Das System SHALL OCR- und spaetere Erklaerungsanfragen ueber eine serverseitige 
 
 #### Scenario: Provider ist konfiguriert
 - **WHEN** `LLM_ENABLED=true` und die Provider-Variablen gesetzt sind
-- **THEN** verwendet der Server den konfigurierten Provider mit `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_VISION_MODEL`, `LLM_TIMEOUT_MS` und `LLM_MAX_RETRIES`
+- **THEN** verwendet der Server den konfigurierten Provider mit `LLM_PRIMARY_BASE_URL`, `LLM_PRIMARY_API_KEY`, `LLM_PRIMARY_VISION_MODEL`, optionalem `LLM_SECONDARY_*` Fallback sowie `LLM_TIMEOUT_MS` und `LLM_MAX_RETRIES`
 
 ### Requirement: Provider-Disablement und Fallback
 Das System SHALL bei deaktiviertem oder nicht verfuegbarem Provider die bestehende manuelle Erfassung unveraendert weiter unterstuetzen.

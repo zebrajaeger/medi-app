@@ -155,7 +155,7 @@ describe("LLM routes", () => {
           providers: [
             {
               name: "primary",
-              source: "llm",
+              source: "primary",
               apiBaseUrl: "https://example.com/v1",
               textModel: "gpt-test",
               visionModel: "vision-test",
@@ -277,25 +277,25 @@ describe("LLM routes", () => {
           visionModel: null,
           timeoutMs: 15000,
           maxRetries: 1,
-          issues: ["LLM_TEXT_MODEL fehlt."],
+          issues: ["LLM_PRIMARY_TEXT_MODEL fehlt."],
           providerCount: 0,
           providers: [],
         };
       },
       async listModels() {
         if (mode === "config") {
-          throw new LlmProviderConfigError("LLM_TEXT_MODEL fehlt.");
+          throw new LlmProviderConfigError("LLM_PRIMARY_TEXT_MODEL fehlt.");
         }
         throw new LlmProviderUpstreamError("Timeout", true);
       },
       async requestText() {
         if (mode === "config") {
-          throw new LlmProviderConfigError("LLM_TEXT_MODEL fehlt.");
+          throw new LlmProviderConfigError("LLM_PRIMARY_TEXT_MODEL fehlt.");
         }
         throw new LlmProviderUpstreamError("Timeout", true);
       },
       async requestVision() {
-        throw new LlmProviderConfigError("LLM_VISION_MODEL fehlt.");
+        throw new LlmProviderConfigError("LLM_PRIMARY_VISION_MODEL fehlt.");
       },
     };
 

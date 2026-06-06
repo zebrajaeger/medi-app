@@ -5,7 +5,7 @@ Das System SHALL die OpenAI-kompatible Provider-Konfiguration ausschliesslich se
 
 #### Scenario: Browser laedt Anwendung
 - **WHEN** der Browser die App startet
-- **THEN** sind `LLM_API_KEY` und rohe Provider-Credentials nicht im Frontend-Bundle oder in API-Antworten enthalten
+- **THEN** sind `LLM_PRIMARY_API_KEY`, `LLM_SECONDARY_API_KEY` und rohe Provider-Credentials nicht im Frontend-Bundle oder in API-Antworten enthalten
 
 ### Requirement: Einheitliche Request-Schnittstelle
 Das System SHALL eine einheitliche interne Adapter-Schnittstelle fuer Text- und Vision-Requests bereitstellen.

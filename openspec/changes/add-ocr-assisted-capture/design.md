@@ -24,10 +24,14 @@ Provider-seitig wird eine OpenAI-kompatible API bevorzugt, wobei API-Keys strikt
 - Persistenz erfolgt nur nach expliziter Nutzeraktion auf einem bestaetigten Formular.
 - Provider wird ueber serverseitige Konfiguration eingebunden:
   - `LLM_ENABLED`
-  - `LLM_API_BASE_URL`
-  - `LLM_API_KEY`
-  - `LLM_TEXT_MODEL`
-  - `LLM_VISION_MODEL`
+  - `LLM_PRIMARY_BASE_URL`
+  - `LLM_PRIMARY_API_KEY`
+  - `LLM_PRIMARY_TEXT_MODEL`
+  - `LLM_PRIMARY_VISION_MODEL`
+  - `LLM_SECONDARY_BASE_URL`
+  - `LLM_SECONDARY_API_KEY`
+  - `LLM_SECONDARY_TEXT_MODEL`
+  - `LLM_SECONDARY_VISION_MODEL`
   - `LLM_TIMEOUT_MS`
   - `LLM_MAX_RETRIES`
 - Bei deaktiviertem/fehlendem Provider bleibt die bestehende manuelle Erfassung voll funktionsfaehig.

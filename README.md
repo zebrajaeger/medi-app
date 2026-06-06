@@ -13,6 +13,7 @@ Implemented foundation:
 - npm workspaces with `apps/api`, `apps/web`, and `packages/shared`
 - Fastify API scaffold with `/health` endpoint and global error handler
 - React/Vite PWA scaffold with installable manifest configuration
+- PWA installability checks in settings (install prompt status, update hint, offline-ready indicator)
 - TypeScript, ESLint, Prettier, and Vitest setup
 - Docker Compose development stack with API, web, and PostgreSQL
 - Prisma schema, migrations snapshot, required/sample seed workflow
@@ -73,6 +74,12 @@ npm run dev
 
 API URL: `http://localhost:3001`  
 Web URL: `http://localhost:5173`
+
+PWA files and behavior:
+
+- Manifest and icons are generated through `vite-plugin-pwa` (see `apps/web/vite.config.ts` and `apps/web/public`).
+- Service worker update/offline readiness events are forwarded to the UI.
+- Installation status and install action are available in the settings page on supported devices.
 
 Prisma client and schema validation:
 

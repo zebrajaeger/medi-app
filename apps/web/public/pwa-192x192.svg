@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="Medi App">
+  <rect width="192" height="192" rx="40" fill="#1f5d5d" />
+  <circle cx="96" cy="96" r="64" fill="#2e6e6c" />
+  <path
+    d="M48 132V60h19.6L96 104.8 124.4 60H144v72h-18.6V93.6L104.8 126h-17.6L66.6 93.6V132z"
+    fill="#f5f8f7"
+  />
+</svg>

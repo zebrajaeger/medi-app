@@ -75,6 +75,21 @@ type AnalyticsSnapshotResponse = {
   summary: AnalyticsSummaryPayload;
 };
 
+type InstallabilityState =
+  | "checking"
+  | "installable"
+  | "installed"
+  | "browser-managed"
+  | "unsupported";
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{
+    outcome: "accepted" | "dismissed";
+    platform: string;
+  }>;
+};
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
 const EVENT_AREA_TYPE = "EVENT_AREA";
 const CONTEXT_TYPE = "CONTEXT";
@@ -197,6 +212,21 @@ function clamp(value: number, min: number, max: number): number {
   return value;
 }
 
+function detectStandaloneDisplayMode(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  const mediaQueryStandalone = window.matchMedia("(display-mode: standalone)").matches;
+  const navigatorStandalone = (
+    window.navigator as Navigator & {
+      standalone?: boolean;
+    }
+  ).standalone;
+
+  return mediaQueryStandalone || navigatorStandalone === true;
+}
+
 function getPeriodStart(period: AnalyticsPeriod, now: Date): Date | null {
   if (period === "all") {
     return null;
@@ -241,6 +271,10 @@ function App(): JSX.Element {
   const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>("week");
   const [analyticsSnapshot, setAnalyticsSnapshot] = useState<AnalyticsSnapshotResponse | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [installabilityState, setInstallabilityState] = useState<InstallabilityState>("checking");
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
+  const [pwaOfflineReady, setPwaOfflineReady] = useState(false);
   const [catalogTypeFilter, setCatalogTypeFilter] = useState<CatalogType>(EVENT_AREA_TYPE);
   const [catalogLabelDrafts, setCatalogLabelDrafts] = useState<Record<string, string>>({});
   const [catalogMetadataDrafts, setCatalogMetadataDrafts] = useState<Record<string, string>>({});
@@ -676,6 +710,22 @@ function App(): JSX.Element {
     return "Nicht angemeldet";
   }, [loading, user]);
 
+  const installabilityText = useMemo(() => {
+    if (installabilityState === "checking") {
+      return "Installierbarkeit wird geprueft...";
+    }
+    if (installabilityState === "installed") {
+      return "App ist bereits installiert (Standalone-Modus aktiv).";
+    }
+    if (installabilityState === "installable") {
+      return "App kann jetzt auf diesem Geraet installiert werden.";
+    }
+    if (installabilityState === "browser-managed") {
+      return "Installation ist browserabhaengig. Nutze bei Bedarf die Browser-Funktion 'Zum Startbildschirm'.";
+    }
+    return "PWA-Installation wird auf diesem Geraet/Browser nicht unterstuetzt.";
+  }, [installabilityState]);
+
   function getCatalogLabelDraft(item: CatalogItem): string {
     return catalogLabelDrafts[item.id] ?? item.label;
   }
@@ -779,6 +829,64 @@ function App(): JSX.Element {
   }, [user, analyticsPeriod]);
 
   useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    if (!("serviceWorker" in window.navigator)) {
+      setInstallabilityState("unsupported");
+      return;
+    }
+
+    if (detectStandaloneDisplayMode()) {
+      setInstallabilityState("installed");
+    } else {
+      setInstallabilityState("browser-managed");
+    }
+
+    const onBeforeInstallPrompt = (event: Event): void => {
+      event.preventDefault();
+      const promptEvent = event as BeforeInstallPromptEvent;
+      setDeferredInstallPrompt(promptEvent);
+      setInstallabilityState("installable");
+    };
+
+    const onAppInstalled = (): void => {
+      setDeferredInstallPrompt(null);
+      setInstallabilityState("installed");
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const onUpdateReady = (): void => {
+      setPwaUpdateReady(true);
+    };
+    const onOfflineReady = (): void => {
+      setPwaOfflineReady(true);
+    };
+
+    window.addEventListener("medi-pwa-update-ready", onUpdateReady);
+    window.addEventListener("medi-pwa-offline-ready", onOfflineReady);
+
+    return () => {
+      window.removeEventListener("medi-pwa-update-ready", onUpdateReady);
+      window.removeEventListener("medi-pwa-offline-ready", onOfflineReady);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!eventAreas.length) {
       return;
     }
@@ -840,6 +948,28 @@ function App(): JSX.Element {
       return [contextOptions[0]!.key];
     });
   }, [contextOptions]);
+
+  async function handleInstallApp(): Promise<void> {
+    if (!deferredInstallPrompt) {
+      return;
+    }
+
+    await deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    setDeferredInstallPrompt(null);
+    if (choice.outcome === "accepted") {
+      setInstallabilityState("installed");
+      return;
+    }
+    setInstallabilityState("browser-managed");
+  }
+
+  function handleReloadForUpdate(): void {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.location.reload();
+  }
 
   function openPage(page: PageKey): void {
     setCurrentPage(page);
@@ -1653,6 +1783,24 @@ function App(): JSX.Element {
   function renderSettingsPage(): JSX.Element {
     return (
       <section className="settings-layout">
+        <section className="page-panel">
+          <h3>App Installation</h3>
+          <p className="muted-text">{installabilityText}</p>
+          <div className="pwa-actions">
+            {installabilityState === "installable" && deferredInstallPrompt ? (
+              <button type="button" onClick={() => void handleInstallApp()}>
+                App installieren
+              </button>
+            ) : null}
+            {pwaUpdateReady ? (
+              <button type="button" className="button-secondary" onClick={handleReloadForUpdate}>
+                Update laden
+              </button>
+            ) : null}
+          </div>
+          {pwaOfflineReady ? <p className="muted-text">Offline-Grundfunktionen sind bereit.</p> : null}
+        </section>
+
         <section className="page-panel">
           <h3>Katalogtyp</h3>
           <div className="catalog-type-row">

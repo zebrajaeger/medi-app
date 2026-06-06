@@ -614,6 +614,24 @@ h3 {
   flex-wrap: wrap;
 }
 
+.pwa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.pwa-actions button {
+  border: 1px solid #2e6e6c;
+  background: #2e6e6c;
+  color: #ffffff;
+  border-radius: 6px;
+  min-height: 2.2rem;
+  padding: 0.4rem 0.65rem;
+  font: inherit;
+  cursor: pointer;
+}
+
 .type-button {
   border: 1px solid #9dbdb9;
   background: #f4fbfa;

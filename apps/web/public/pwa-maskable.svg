@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Medi App maskable icon">
+  <rect width="512" height="512" fill="#1f5d5d" />
+  <rect x="64" y="64" width="384" height="384" rx="96" fill="#2e6e6c" />
+  <path
+    d="M146 352V160h52.2L256 279.4 313.8 160H366v192h-49.6V249.6L281.6 334h-51.2l-54.8-84.4V352z"
+    fill="#f5f8f7"
+  />
+</svg>
